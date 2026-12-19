@@ -45,5 +45,5 @@ def test_cap_files_are_valid_exercise_alerts():
 def test_after_action_report_written(tmp_path):
     w = run(True)
     out = w.comms.save(tmp_path)
-    assert (out / "after_action_report.md").read_text().startswith("# After-action report")
+    assert (out / "after_action_report.md").read_text(encoding="utf-8").startswith("# After-action report")
     assert len(list((out / "cap").glob("*.xml"))) == w.comms.metrics()["cap_files"]

@@ -14,13 +14,13 @@ DEFAULT_AREA = dict(name="Ooty test box (change after choosing the box from FIRM
 
 def load_area(path=AREA_FILE) -> dict:
     if Path(path).exists():
-        return {**DEFAULT_AREA, **json.loads(Path(path).read_text())}
+        return {**DEFAULT_AREA, **json.loads(Path(path).read_text(encoding="utf-8"))}
     return dict(DEFAULT_AREA)
 
 
 def save_area(area: dict, path=AREA_FILE):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(area, indent=2))
+    Path(path).write_text(json.dumps(area, indent=2), encoding="utf-8")
 
 
 def bounds(area: dict, buffer_m: float = 0.0):

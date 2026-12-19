@@ -93,7 +93,7 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
             "# Ignition-probability model\n\nNot trained: too few recorded fires inside the study box "
             f"({int(df['y'].sum())} cell-days in total, {int(te['y'].sum())} in the test season). "
             "Honest fallback: the optimiser uses the rule-based risk index (dryness x fuel x slope). "
-            "Fix: run `fetch_open_data.py --pick-box` to move the box to where FIRMS saw more fires.\n")
+            "Fix: run `fetch_open_data.py --pick-box` to move the box to where FIRMS saw more fires.\n", encoding="utf-8")
         mp = Path(out_models, "ignition_model.pkl")
         if mp.exists():
             mp.unlink()
@@ -138,7 +138,7 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
     md += ["", "## Permutation importance (PR-AUC drop)", "", "| feature | importance |", "|---|---|"]
     md += [f"| {k} | {v:.4f} |" for k, v in imp.items()]
     md += ["", "Data note: when run on the synthetic stand-in data these numbers only prove the pipeline works."]
-    Path(out_reports, "model_metrics.md").write_text("\n".join(md))
+    Path(out_reports, "model_metrics.md").write_text("\n".join(md), encoding="utf-8")
     return cal, met, imp
 
 

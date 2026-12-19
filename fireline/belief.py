@@ -244,5 +244,5 @@ def compare_fog(grid, scenario="steady", seeds=3, steps=48, out="reports/fog_of_
            for k, r in t.iterrows()]
     md += ["", "Errors are absolute differences between the belief's estimate and the hidden truth.",
            "`perfect` is the upper bound; the gap to it is the value of information."]
-    open(out, "w").write("\n".join(md))
+    open(out, "w", encoding="utf-8").write("\n".join(md))
     return t

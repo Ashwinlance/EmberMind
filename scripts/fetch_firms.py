@@ -95,7 +95,7 @@ def main():
         f"Source: NASA FIRMS area API, VIIRS 375 m ({', '.join(sorted(df['source'].unique()))})\n"
         f"Bbox W,S,E,N: {a.bbox}\nDownloaded: {date.today().isoformat()}\n"
         f"Rows: {len(df)}  Date range: {df['acq_date'].min()} to {df['acq_date'].max()}\n"
-        "Citation: see https://www.earthdata.nasa.gov/data/tools/firms (Acknowledgements & Citation)\n")
+        "Citation: see https://www.earthdata.nasa.gov/data/tools/firms (Acknowledgements & Citation)\n", encoding="utf-8")
     print(f"saved {len(df)} detections -> {out}")
     print(df.groupby(df["acq_date"].str[:4]).size().rename("detections per year").to_string())
 

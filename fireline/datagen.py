@@ -20,7 +20,7 @@ def write_raw(root="data", seed=11):
     rng = np.random.default_rng(seed)
     g = synthetic_nilgiris()
     raw = Path(root, "raw", "core"); raw.mkdir(parents=True, exist_ok=True)
-    (raw / "SYNTHETIC").write_text("This folder holds SYNTHETIC stand-in data, not the organisers' datasets.\n")
+    (raw / "SYNTHETIC").write_text("This folder holds SYNTHETIC stand-in data, not the organisers' datasets.\n", encoding="utf-8")
     truth = Path(root, "synthetic_truth"); truth.mkdir(parents=True, exist_ok=True)
     rr, cc = np.mgrid[0:64, 0:64]
 

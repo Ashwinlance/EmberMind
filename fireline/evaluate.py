@@ -35,7 +35,7 @@ def compare(grid, seeds=10, scenarios=None, strategies=("no_intervention", "base
     df = pd.DataFrame(rows)
     out = Path(out_dir); out.mkdir(exist_ok=True, parents=True)
     df.to_csv(out / "comparison.csv", index=False)
-    (out / "comparison.md").write_text(to_markdown(df, grid, seeds))
+    (out / "comparison.md").write_text(to_markdown(df, grid, seeds), encoding="utf-8")
     return df
 
 
@@ -76,5 +76,5 @@ def ablation(grid, seeds=5, scenarios=("steady", "wind_shift"), risk=None, out_d
     md = ["# Ablation (SIMULATED)", "", f"{seeds} seeds x {list(scenarios)}", "",
           "| strategy | burned ha | high-risk ha burned |", "|---|---|---|"]
     md += [f"| {k} | {r.burned_ha} | {r.high_risk_burned_ha} |" for k, r in t.iterrows()]
-    Path(out_dir, "ablation.md").write_text("\n".join(md))
+    Path(out_dir, "ablation.md").write_text("\n".join(md), encoding="utf-8")
     return t

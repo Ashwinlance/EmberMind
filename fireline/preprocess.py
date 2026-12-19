@@ -193,7 +193,7 @@ def run_pipeline(raw="data/raw/core", out="data/processed", reports="reports"):
         tuple(int(x) for x in np.argwhere(~water)[0])
     meta = {}
     if (raw / "open_manifest.json").exists():
-        meta = json.loads((raw / "open_manifest.json").read_text())
+        meta = json.loads((raw / "open_manifest.json").read_text(encoding="utf-8"))
     name = "processed_open_data" if meta else "processed_core"
     gs = GridStack(elev, slope, aspect, veg, density, moist, water, road, base, name=name,
                    area=meta.get("area"))
@@ -209,7 +209,7 @@ def run_pipeline(raw="data/raw/core", out="data/processed", reports="reports"):
                     sources={p.name: file_hash(p) for p in sorted(raw.glob("*.csv"))},
                     data_hash=gs.data_hash(), grid=dict(shape=[H, W], cell_m=100, dt_min=10),
                     fixes=rep.items, crs="grid row/col (replace with dataset CRS)")
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     write_quality_report(rep, gs, weather, reports / "data_quality_report.md", raw)
     return gs, weather, rep
 
@@ -232,7 +232,7 @@ def write_quality_report(rep, gs, weather, path, raw):
           f"**{'pass' if not np.isnan(gs.elevation).any() else 'FAIL'}**"]
     om = Path(raw) / "open_manifest.json"
     if om.exists():
-        m = json.loads(om.read_text())
+        m = json.loads(om.read_text(encoding="utf-8"))
         L += ["", "## Data sources: real vs assumed", "", "| layer | source |", "|---|---|"]
         L += [f"| {k} | {v} |" for k, v in m["layers"].items()]
         if "scenario" in m:
@@ -245,4 +245,4 @@ def write_quality_report(rep, gs, weather, path, raw):
               f"- vegetation class accuracy: {(gs.veg == tv['veg']).mean() * 100:.1f}%",
               f"- density MAE: {np.abs(gs.density - tv['density']).mean():.3f}",
               f"- fuel moisture MAE: {np.abs(gs.moisture - tv['moisture']).mean():.2f} %"]
-    Path(path).write_text("\n".join(L))
+    Path(path).write_text("\n".join(L), encoding="utf-8")

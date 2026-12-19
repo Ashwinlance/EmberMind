@@ -29,7 +29,7 @@ def load_real_scenario(path="configs/real_scenario.json"):
     from pathlib import Path
     if not Path(path).exists():
         return None
-    d = json.loads(Path(path).read_text())
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
     hrs = d.get("weather") or []
     if not hrs:
         return None

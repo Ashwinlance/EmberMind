@@ -90,7 +90,7 @@ class Comms:
         vill, towers, settle = [], [], None
         vj = Path("data/raw/open_core/villages.json")
         if g.area and vj.exists():
-            d = json.loads(vj.read_text())
+            d = json.loads(vj.read_text(encoding="utf-8"))
             vill = [dict(name=v["name"], cell=tuple(v["cell"])) for v in d["villages"]
                     if 0 <= v["cell"][0] < 64 and 0 <= v["cell"][1] < 64]
             towers = [tuple(t) for t in d.get("towers", [])]
@@ -408,10 +408,10 @@ class Comms:
     def save(self, out_dir):
         out = Path(out_dir); (out / "cap").mkdir(parents=True, exist_ok=True)
         self.feed().to_csv(out / "messages.csv", index=False)
-        (out / "sitrep.md").write_text(self.sitrep())
-        (out / "after_action_report.md").write_text(self.after_action())
+        (out / "sitrep.md").write_text(self.sitrep(), encoding="utf-8")
+        (out / "after_action_report.md").write_text(self.after_action(), encoding="utf-8")
         for name, xml in getattr(self, "cap_docs", {}).items():
-            (out / "cap" / name).write_text(xml)
+            (out / "cap" / name).write_text(xml, encoding="utf-8")
         return out
 
 
@@ -447,5 +447,5 @@ def compare_relay(grid, scenario="wind_shift", seeds=4, risk=None, out="reports/
            for k, r in t.iterrows()]
     md += ["", "Burned area is the same with or without relay here because units act on their last order; "
            "the relay changes how current the commander's picture is and how fast orders arrive."]
-    Path(out).write_text("\n".join(md))
+    Path(out).write_text("\n".join(md), encoding="utf-8")
     return t

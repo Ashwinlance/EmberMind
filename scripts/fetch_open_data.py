@@ -32,9 +32,9 @@ UA = {"User-Agent": "Fireline-hackathon/1.0 (offline wildfire simulation; one-of
 
 def note(name, **info):
     p = OUT / "sources.json"
-    d = json.loads(p.read_text()) if p.exists() else {}
+    d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     d[name] = dict(info, downloaded=date.today().isoformat())
-    p.write_text(json.dumps(d, indent=2))
+    p.write_text(json.dumps(d, indent=2), encoding="utf-8")
 
 
 def download(url, target, **kw):
@@ -115,7 +115,7 @@ def fetch_weather(area, start="2012-01-20", end=None):
         i = txt.find("time,")                            # skip Open-Meteo's metadata header lines
         parts.append(txt[i:] if not parts else txt[i:].split("\n", 1)[1])
         time.sleep(1)
-    target.write_text("".join(p if p.endswith("\n") else p + "\n" for p in parts))
+    target.write_text("".join(p if p.endswith("\n") else p + "\n" for p in parts), encoding="utf-8")
     note("weather", file=target.name, source="Open-Meteo Historical Weather API (ERA5 / ERA5-Land)",
          licence="CC BY 4.0; Hersbach et al. 2023 ERA5; Muñoz Sabater 2019 ERA5-Land")
 
@@ -140,7 +140,7 @@ def fetch_osm(area):
         try:
             r = requests.post(url, data={"data": q}, timeout=180, headers=UA)
             if r.status_code == 200:
-                target.write_text(r.text)
+                target.write_text(r.text, encoding="utf-8")
                 note("osm", file=target.name, source=f"OpenStreetMap via Overpass ({url})",
                      licence="ODbL; © OpenStreetMap contributors")
                 print("OSM: saved from", url); return

@@ -227,7 +227,7 @@ def build(area=None) -> dict:
                       water=water.ravel().astype(int))).to_csv(OUT / "vegetation.csv", index=False)
     man["layers"]["roads/water/buildings"] = (f"REAL: OpenStreetMap ({osm['n']})" if sum(osm["n"].values())
                                               else "MISSING: no OSM file")
-    (OUT / "villages.json").write_text(json.dumps(dict(villages=osm["villages"], towers=osm["towers"]), indent=2))
+    (OUT / "villages.json").write_text(json.dumps(dict(villages=osm["villages"], towers=osm["towers"]), indent=2), encoding="utf-8")
 
     # weather + fire history
     wpath = _find(["openmeteo_hourly.csv", "open-meteo*.csv", "openmeteo*.csv"])
@@ -267,9 +267,9 @@ def build(area=None) -> dict:
         man["layers"]["fire_history"] = "MISSING: no FIRMS file (model falls back to the rule index)"
     if scen:
         Path("configs").mkdir(exist_ok=True)
-        Path("configs/real_scenario.json").write_text(json.dumps(scen, indent=2))
+        Path("configs/real_scenario.json").write_text(json.dumps(scen, indent=2), encoding="utf-8")
         man["scenario"] = {k: v for k, v in scen.items() if k != "weather"}
-    (OUT / "open_manifest.json").write_text(json.dumps(man, indent=2))
+    (OUT / "open_manifest.json").write_text(json.dumps(man, indent=2), encoding="utf-8")
     return man
 
 

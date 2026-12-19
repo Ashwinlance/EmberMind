@@ -253,7 +253,7 @@ with TAB_RES:
     for f in ("comparison.md", "ablation.md", "fog_of_war.md"):
         p = Path("reports", f)
         if p.exists():
-            st.markdown(p.read_text())
+            st.markdown(p.read_text(encoding="utf-8"))
             st.divider()
     p = Path("reports/comparison.csv")
     if p.exists():
@@ -266,7 +266,7 @@ with TAB_RES:
 # ---------------- Model ----------------
 with TAB_MODEL:
     p = Path("reports/model_metrics.md")
-    st.markdown(p.read_text() if p.exists() else "Model not trained yet: run `python run_all.py`.")
+    st.markdown(p.read_text(encoding="utf-8") if p.exists() else "Model not trained yet: run `python run_all.py`.")
     if prob_pack:
         prob, rc = prob_pack
         c1, c2 = st.columns(2)
@@ -278,7 +278,7 @@ with TAB_MODEL:
 # ---------------- Data ----------------
 with TAB_DATA:
     p = Path("reports/data_quality_report.md")
-    st.markdown(p.read_text() if p.exists() else "Run `python run_all.py` to process the datasets.")
+    st.markdown(p.read_text(encoding="utf-8") if p.exists() else "Run `python run_all.py` to process the datasets.")
     lay = st.selectbox("Layer", ["elevation", "slope", "veg", "density", "moisture"])
     arr = getattr(grid, lay)
     st.plotly_chart(px.imshow(arr, color_continuous_scale="earth" if lay == "elevation" else "Viridis",
@@ -286,7 +286,7 @@ with TAB_DATA:
                                                 if lay == "veg" else "")), width="stretch")
     mp = Path("data/processed/manifest.json")
     if mp.exists():
-        st.json(json.loads(mp.read_text()), expanded=False)
+        st.json(json.loads(mp.read_text(encoding="utf-8")), expanded=False)
 
 # ---------------- Replay ----------------
 with TAB_REPLAY:
