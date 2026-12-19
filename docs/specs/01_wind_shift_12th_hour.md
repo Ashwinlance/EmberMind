@@ -94,3 +94,24 @@ a metrics table matching the brief's evaluation parameters.
 ## Report `reports/wind_shift.md`
 Seeds × scenarios: additional burned ha (original vs adapted vs baseline, paired), win rate, losing
 seeds, replan ms, time to second fire, newly-at-risk ha. Label SIMULATED.
+
+## As built (20 Dec 2026): differences from this spec, agreed with Lance
+- **Timing, both:** `Disruption.at_step` defaults to **12 (hour 2)** while fire 1 is still burning (with the
+  optimised planner every scenario's fire was out by hour 4–9.5, so hour 12 hit a dead fire). New scenario
+  **`long_burn`** (remote NE fire, 2 engines + 2 crews) keeps fire 1 active at **hour 12** (6/6 seeds,
+  tested on 3). The report covers both cases. UI: Wind shift tab (any step) + "⚡ Disrupt now" in Command.
+- **Fair original strategy:** it **sees the real fire** (including fire B). It keeps the pre-disruption
+  forecast and risk map, treats the failed unit's target as covered until the next 30-min SITREP, and has
+  no multi-fire triage (`disrupt.StaleStrategy`). All three forks get identical `apply()` world changes.
+- **Multi-fire triage:** a "fire" is one connected **burnt** area that still burns (pieces of fire 1 split by
+  suppression stay one fire; counting pieces as fires scattered the units and burned more). Every fire
+  threatening ≥ 5 value in 3 h gets its best-placed unit pinned, the rest is re-solved
+  (`strategy.assign_covering_fronts`).
+- **Predictive reassessment without a model:** `rule_risk_index(grid, weather)` is weather-aware (windward
+  slopes × fire-danger factor), so the risk map changes with the wind shift.
+- **Proactive safety** uses a `retreat` task at normal speed (no teleport).
+- **Drone:** fixed both jumps (to its target and back to base); ≤ 40 cells/step, returns while it still
+  has the charge to get home.
+- **Extra metrics:** forced retreats and unit-minutes inside the true 20-min danger zone (the original
+  planner sometimes "wins" by sending units where the reversed fire is about to arrive), plus an ablation
+  table (which part of the adaptation matters).

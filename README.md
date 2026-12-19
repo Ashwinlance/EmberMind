@@ -9,8 +9,8 @@ Simulation-first: one engine drives both the experiments and the interface.
 ```bash
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports (≈3 min; --quick ≈40 s)
-streamlit run app.py       # interface (works with Wi-Fi off)
-python -m pytest -q        # 21 behaviour, constraint and comms tests
+python -m streamlit run app.py   # interface (works with Wi-Fi off)
+python -m pytest -q        # 35 behaviour, constraint, comms and wind-shift tests
 ```
 
 **Included data:** `data/raw/open/` already holds the DEM, WorldCover, OSM and weather files (see `docs/DATASETS.md`); just run `python run_all.py`.
@@ -28,6 +28,7 @@ python -m pytest -q        # 21 behaviour, constraint and comms tests
 | `fireline/world.py` | the shared simulation loop, scenarios, metrics, run manifest |
 | `fireline/evaluate.py` | G7: multi-seed comparison, ablation, replay |
 | `fireline/belief.py` | headline: fog of war, particle filter, active-sensing drone |
+| `fireline/disrupt.py` | 12th-hour wind shift: disrupt the live run, adapt, original vs adapted under identical conditions |
 | `app.py` | G9/G10: interface with side-by-side runs, scripted wind shift, decision reasons |
 | `docs/methodology.md` | equations, assumptions, limitations |
 

@@ -34,6 +34,7 @@ def snapshot(world, extra=None):
     s = dict(step=world.state.step, fire=world.state.fire.copy(), burned=world.burned_ha(),
              units=[dict(id=u.id, kind=u.kind, pos=u.pos, load=round(u.load, 1), cap=u.p["capacity"],
                          cooldown=u.cooldown, task=(u.task or {}).get("type", "idle"),
+                         failed=bool(getattr(u, "failed", False)),
                          reason=(u.task or {}).get("reason", "")) for u in world.units],
              weather=dict(world.weather_now), decisions=list(world.decisions[-8:]))
     if hasattr(world, "particles"):

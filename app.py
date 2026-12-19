@@ -9,9 +9,14 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from scipy.ndimage import label as cc_label
+
+from fireline.agents import default_roster
 from fireline.belief import FogWorld
+from fireline.disrupt import Disruption, apply as disrupt_apply, run_comparison
 from fireline.grid import VEG_NAMES, synthetic_nilgiris
 from fireline.render import base_rgb, frame_rgb, snapshot
+from fireline.sim import BURNED, BURNING, SUPPRESSED
 from fireline.strategy import Robust
 from fireline.world import SCENARIOS, World
 
@@ -62,7 +67,8 @@ with st.sidebar:
         events = [dict(step=es, wind_from=float(ef), wind_speed=ev)]
     seed = st.number_input("Seed", 0, 999, 0)
     steps = st.slider("Horizon (steps of 10 min)", 12, 144, 72, 6)
-    scenario = dict(ignition=(int(r), int(c)), wind_speed=ws, wind_from=float(wf), events=events)
+    scenario = dict(ignition=(int(r), int(c)), wind_speed=ws, wind_from=float(wf), events=events,
+                    roster=sc.get("roster", {}))
 
 
 @st.cache_data(show_spinner="Simulating...")
@@ -83,12 +89,19 @@ def simulate_fog(scn_json, mode, seed, steps):
     return w.frames, pd.DataFrame(w.history), w.burned_ha()
 
 
-def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None):
+def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=None):
     img = frame_rgb(BASE, fr["fire"], layer)
     fig = px.imshow(img)
     if show_units:
+        down = [u for u in fr["units"] if u.get("failed")]
+        if down:                                   # failed units: grey X, never move again
+            fig.add_trace(go.Scatter(x=[u["pos"][1] for u in down], y=[u["pos"][0] for u in down],
+                                     mode="markers+text", text=[f"{u['id']} DOWN" for u in down],
+                                     textposition="bottom center", textfont=dict(color="#dddddd", size=10),
+                                     marker=dict(symbol="x", size=13, color="#9a9a9a", line=dict(color="black", width=1)),
+                                     name="failed", hovertext=[f"{u['id']} failed: out of service" for u in down]))
         for kind in ("engine", "crew"):
-            us = [u for u in fr["units"] if u["kind"] == kind]
+            us = [u for u in fr["units"] if u["kind"] == kind and not u.get("failed")]
             if us:
                 fig.add_trace(go.Scatter(x=[u["pos"][1] for u in us], y=[u["pos"][0] for u in us],
                                          mode="markers+text", text=[u["id"] for u in us], textposition="top center",
@@ -100,6 +113,9 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None):
     for name, pts, sym, col in (extra_pts or []):
         fig.add_trace(go.Scatter(x=[p[1] for p in pts], y=[p[0] for p in pts], mode="markers", name=name,
                                  marker=dict(symbol=sym, size=14, color=col, line=dict(color="black", width=1))))
+    for (lr, lc, txt) in (labels or []):         # fire names (A = first fire, B = new fire)
+        fig.add_annotation(x=lc, y=lr, text=f"<b>{txt}</b>", showarrow=False, font=dict(color="white", size=15),
+                           bgcolor="rgba(120,0,0,0.75)")
     w = fr["weather"]
     fig.update_layout(title=f"{title} · t={fr['step'] * 10} min · burned {fr['burned']} ha · "
                             f"wind {w.get('wind_speed', 0):.0f} m/s from {w.get('wind_from', 0):.0f}°",
@@ -108,8 +124,23 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None):
     return fig
 
 
-tabs = st.tabs(["Simulation", "Command", "Fog of war", "Results", "Model", "Data", "Replay"])
-TAB_SIM, TAB_CMD, TAB_FOG, TAB_RES, TAB_MODEL, TAB_DATA, TAB_REPLAY = tabs
+def fire_labels(fire, ignition):
+    """Name each burning fire: B = the one grown from the second ignition, A = the first fire."""
+    burnt = np.isin(fire, (BURNING, BURNED, SUPPRESSED))
+    lab, n = cc_label(burnt, structure=np.ones((3, 3), int))
+    kb = lab[tuple(ignition)] if ignition else 0
+    out = []
+    for k in range(1, n + 1):
+        cells = np.argwhere((lab == k) & (fire == BURNING))
+        if len(cells):
+            r_, c_ = cells.mean(0)
+            out.append((float(r_), float(c_), "B (new)" if k == kb else "A"))
+    return out
+
+
+tabs = st.tabs(["Simulation", "Command", "⚡ Wind shift (12th hour)", "Fog of war", "Results", "Model", "Data",
+                "Replay"])
+TAB_SIM, TAB_CMD, TAB_WS, TAB_FOG, TAB_RES, TAB_MODEL, TAB_DATA, TAB_REPLAY = tabs
 
 # ---------------- Simulation ----------------
 with TAB_SIM:
@@ -178,10 +209,13 @@ with TAB_CMD:
         cw.sc_name = "custom"
         st.session_state.cmd_world, st.session_state.cmd_key = cw, key_now
     cw = st.session_state.cmd_world
-    b1, b2, b3 = st.columns(3)
+    b1, b2, b3, b4 = st.columns(4)
     n_adv = 1 if b1.button("▶ +10 min") else 6 if b2.button("⏩ +1 hour") else 0
     if b3.button("⏭ to the end"):
         n_adv = steps
+    if b4.button("⚡ Disrupt now (12th-hour)", help="Wind reverses and speeds up ×1.8, the busiest engine "
+                 "fails, a second fire starts. Applied to THIS running incident: no restart."):
+        disrupt_apply(cw, Disruption(at_step=cw.state.step))
     for _ in range(n_adv):
         if not cw.done():
             cw.tick()
@@ -189,8 +223,19 @@ with TAB_CMD:
     c1, c2 = st.columns([3, 2])
     arr = getattr(cw.strategy, "last", {}).get("arrival")
     lay = None if arr is None else np.where(np.isfinite(arr), 1 - np.clip(arr / 180, 0, 1), 0)
-    c1.plotly_chart(map_fig(fr, lay, "INCIDENT (shading = predicted fire arrival in next 3 h)"),
-                    width="stretch", key=f"cmd{cw.state.step}")
+    evs = [e for e in cw.events if e.get("kind") == "disruption"]
+    ign = evs[-1]["ignition"] if evs else None
+    c1.plotly_chart(map_fig(fr, lay, "INCIDENT (shading = predicted fire arrival in next 3 h)",
+                            extra_pts=[("new fire", [ign], "star", "#ffe600")] if ign else None,
+                            labels=fire_labels(fr["fire"], ign) if ign else None),
+                    width="stretch", key=f"cmd{cw.state.step}{len(evs)}")
+    if evs:
+        e = evs[-1]
+        c1.warning(f"⚡ Disruption at t = {e['t_min']} min: wind {e['wind_before'][0]} m/s from "
+                   f"{e['wind_before'][1]}° → {e['wind_after'][0]} m/s from {e['wind_after'][1]}° · unit down: "
+                   f"{e['failed_unit']} · new fire at {e['ignition']} · {e['newly_at_risk_ha']} ha newly at risk · "
+                   f"re-planned in {e['replan_ms']} ms · pulled back: {', '.join(e['pulled_back']) or 'none'}"
+                   + (" · commander approvals switched to automatic" if e["autonomy_switched"] else ""))
     with c2:
         st.subheader(f"Waiting for you: {len(cw.pending)}")
         if not cw.pending:
@@ -214,6 +259,104 @@ with TAB_CMD:
         st.caption(" · ".join(f"{k}: {v}" for k, v in cnt.items()))
         st.dataframe(ad[["t_min", "actor", "unit", "task", "cell", "conf", "route", "decision"]].iloc[::-1],
                      hide_index=True, height=260)
+
+# ---------------- Wind shift (12th-hour challenge) ----------------
+WS_CASES = {"steady: disrupt at hour 2 (fire 1 still burning)": ("steady", 12),
+            "long_burn: disrupt at hour 12 (remote fire, 2 engines + 2 crews)": ("long_burn", 72),
+            "sidebar scenario": (None, 12)}
+
+
+@st.cache_data(show_spinner="Running original vs adapted after the disruption...")
+def ws_run(scn_json, seed, at, rev, spd, fail, ign_json):
+    ign = json.loads(ign_json)
+    d = Disruption(at_step=at, reverse_wind=rev, speed_factor=spd, fail_unit=fail,
+                   second_ignition=tuple(ign) if isinstance(ign, list) else ign)
+    res = run_comparison(grid, json.loads(scn_json), seed, d, steps=144, risk=risk, record=True)
+    a = res["runs"]["adapted"]["world"]
+    return dict(fire1_active=res["fire1_active"], burned0=res["burned_at_disruption"],
+                newly=a.newly_at_risk.astype(float), risk_after=a.risk,
+                runs={k: dict(frames=v["frames"], metrics=v["metrics"], event=v["event"])
+                      for k, v in res["runs"].items()})
+
+
+with TAB_WS:
+    st.markdown("**12th-hour challenge: THE WIND SHIFT.** Mid-mission the wind reverses and strengthens, one unit "
+                "fails and a second fire starts. Fireline adapts **without restarting**: the same run continues, "
+                "burned area and consumption are kept, the failed unit is never reused, no units are added. "
+                "The run is forked at the disruption into identical copies, so the **original strategy** and the "
+                "**dynamically adapted strategy** face exactly the same conditions. To disrupt a live incident, "
+                "use **⚡ Disrupt now** in the Command tab.")
+    cA, cB, cC = st.columns(3)
+    case = cA.radio("Case", list(WS_CASES), index=0)
+    sc_key, at_def = WS_CASES[case]
+    at = cA.slider("Disruption at step (10 min each)", 1, 138, at_def, key=f"ws_at_{case[:6]}")
+    rev = cB.checkbox("Reverse the wind (+180°)", value=True)
+    spd = cB.slider("Wind speed ×", 1.0, 3.0, 1.8, 0.1)
+    sc_arg = sc_key or scenario
+    ids = [u.id for u in default_roster(grid.base, **(SCENARIOS[sc_key] if sc_key else scenario).get("roster", {}))]
+    fail = cC.selectbox("Failed unit", ["auto", "none", *ids], help="auto = the engine on the most valuable task")
+    ign_mode = cC.selectbox("Second ignition", ["auto", "none", "pick a cell"],
+                            help="auto = highest-risk cell at least 15 cells from fire 1")
+    ign = "auto" if ign_mode == "auto" else None
+    if ign_mode == "pick a cell":
+        p1, p2 = cC.columns(2)
+        ign = [int(p1.number_input("row", 0, 63, 40, key="ws_r")), int(p2.number_input("col", 0, 63, 54, key="ws_c"))]
+    res = ws_run(json.dumps(sc_arg), int(seed), int(at), rev, float(spd), None if fail == "none" else fail,
+                 json.dumps(ign))
+    R, ev = res["runs"], res["runs"]["adapted"]["event"]
+    m = st.columns(3) + st.columns(3)
+    m[0].metric("Wind now (from)", f"{ev['wind_after'][0]:.0f} m/s · {ev['wind_after'][1]}°",
+                f"was {ev['wind_before'][0]:.0f} m/s · {ev['wind_before'][1]}°", delta_color="off")
+    m[1].metric("Unit down", ev["failed_unit"] or "none")
+    m[2].metric("New fire (row, col)", f"{ev['ignition'][0]}, {ev['ignition'][1]}" if ev["ignition"] else "none")
+    m[3].metric("Newly at risk", f"{ev['newly_at_risk_ha']} ha")
+    m[4].metric("Adapted re-plan", f"{ev['replan_ms']:.0f} ms")
+    m[5].metric("Fire 1 at disruption", "burning" if res["fire1_active"] else "already out")
+    if not res["fire1_active"]:
+        st.info("Fire 1 was already out at this step, so only the new fire is active. Pick an earlier step, "
+                "or the long_burn case, to test two fronts at once.")
+    o1, o2 = st.columns([3, 1])
+    overlay = o1.radio("Overlay", ["newly at risk after the shift", "revised risk map", "none"], horizontal=True)
+    show_base = o2.toggle("Also show baseline", value=False)
+    # newly-at-risk drawn as a light tint so it does not look like burning cells
+    lay = 0.45 * res["newly"] if overlay.startswith("newly") else res["risk_after"] if overlay.startswith("revised") else None
+    n = max(len(R[k]["frames"]) for k in R)
+    j = st.slider("Steps after the disruption (10 min each)", 0, n - 1, min(n - 1, 12), key="ws_step")
+    titles = dict(original="ORIGINAL", adapted="ADAPTED", baseline="BASELINE")
+    st.caption("ORIGINAL = same planner but old forecast and risk map, learns of the failed unit at the next "
+               "30-min SITREP, no multi-fire triage. ADAPTED = new forecast, re-assessed risk, triage (every "
+               "dangerous fire gets a unit), pull-backs, immediate re-plan. Star = new fire; grey X = failed unit.")
+    names = ["original", "adapted"] + (["baseline"] if show_base else [])
+    star = [("new fire", [ev["ignition"]], "star", "#ffe600")] if ev["ignition"] else None
+    for col, k in zip(st.columns(len(names)), names):
+        fr = R[k]["frames"][min(j, len(R[k]["frames"]) - 1)]
+        col.plotly_chart(map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr["fire"], ev["ignition"])),
+                         width="stretch", key=f"ws{k}{j}{at}")
+        col.metric("Additional burned since the disruption (ha)", fr["burned"] - res["burned0"])
+        if k == "adapted":
+            for s_, txt in fr["decisions"][-4:]:
+                col.caption(f"t={s_ * 10} min · {txt}")
+    curve = pd.concat([pd.Series([f["burned"] - res["burned0"] for f in R[k]["frames"]], name=k) for k in R], axis=1)
+    curve.index = curve.index * 10
+    st.line_chart(curve.ffill(), x_label="minutes after the disruption", y_label="additional burned ha")
+
+    def fmt(v, nd=0):
+        return "n/a" if v is None or (isinstance(v, float) and np.isnan(v)) else f"{v:.{nd}f}"
+    rows = [("Containment effectiveness", "additional burned ha", "additional_burned_ha", 0),
+            ("Containment effectiveness", "contained after (min)", "contained_after_min", 0),
+            ("Coordination", "first unit at fire B (min)", "first_unit_at_fire_b_min", 0),
+            ("Coordination", "fire-steps with a unit within 300 m (%)", "front_cover_pct", 0),
+            ("Resource efficiency", "water used after (L)", "water_l_after", 0),
+            ("Resource efficiency", "travel after (km)", "travel_km_after", 1),
+            ("Resource efficiency", "unit-hours after", "unit_h_after", 1),
+            ("Safety", "forced retreats", "forced_retreats", 0),
+            ("Safety", "unit-minutes in the true 20-min danger zone", "danger_unit_min", 0),
+            ("Replanning efficiency", "re-plan at disruption (ms)", "replan_ms", 0),
+            ("Autonomous intelligence", "manual actions after disruption", "manual_actions", 0)]
+    st.dataframe(pd.DataFrame({k: [fmt(R[k]["metrics"][key], nd) for _, _, key, nd in rows] for k in R},
+                              index=[f"{a}: {b}" for a, b, _, _ in rows]), width="stretch")
+    st.caption("SIMULATED result for one seed. The multi-seed report with win rates, losing seeds and the "
+               "ablation is in the Results tab (reports/wind_shift.md).")
 
 # ---------------- Fog of war ----------------
 with TAB_FOG:
@@ -250,7 +393,7 @@ with TAB_FOG:
 
 # ---------------- Results ----------------
 with TAB_RES:
-    for f in ("comparison.md", "ablation.md", "fog_of_war.md"):
+    for f in ("comparison.md", "wind_shift.md", "ablation.md", "fog_of_war.md"):
         p = Path("reports", f)
         if p.exists():
             st.markdown(p.read_text(encoding="utf-8"))

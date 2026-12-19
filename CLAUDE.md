@@ -11,7 +11,7 @@ Solo hackathon project by Lance. Brief: `docs/BRIEF.md`. 12th-hour challenge: `d
 1. **Plan before building.** For any task bigger than a small fix: write the plan in a few lines, then
    wait for Lance to say "build". Do not start large changes on your own.
 2. **One task at a time, in `docs/ROADMAP.md` order.** Mark it done there when its acceptance checks pass.
-3. **Tests must stay green**: `python -m pytest -q` (21 tests today). Add tests for every new rule.
+3. **Tests must stay green**: `python -m pytest -q` (35 tests today). Add tests for every new rule.
 4. **Commit after each finished task** with a clear message. Never commit `data/`, `models/`,
    `reports/`, `keys.env`, `.cdsapirc` (already in `.gitignore`).
 5. **Never print, log or commit API keys.** Keys live only in `keys.env` (read via `fireline/keys.py`).
@@ -26,7 +26,7 @@ Solo hackathon project by Lance. Brief: `docs/BRIEF.md`. 12th-hour challenge: `d
 ```bash
 pip install -r requirements.txt          # also: rasterio (open-data path)
 python run_all.py            # data -> clean -> model -> experiments -> reports (≈1-3 min); --quick for fast
-streamlit run app.py         # UI (works offline)
+python -m streamlit run app.py   # UI (works offline; streamlit.exe is not on PATH on this laptop)
 python -m pytest -q          # all tests
 python scripts/fetch_open_data.py        # one-off downloads (needs internet + keys.env for FIRMS)
 python scripts/fetch_firms.py --season   # FIRMS only (needs FIRMS_MAP_KEY)
@@ -51,9 +51,10 @@ Every layer is recorded REAL/ASSUMED in `data/raw/open_core/open_manifest.json` 
 | Brain | `strategy.py`, `model.py` | `Baseline`, `Optimised`, `Robust` (`.plan(world)`), `predict_arrival()`, `train()` |
 | Belief | `belief.py` | `FogWorld` (particle filter, active drone), `viewshed()` |
 | Comms | `comms.py` | `Comms(world, relay)`, `.update()`, CAP export, after-action report |
+| Disruption | `disrupt.py` | `Disruption`, `apply(world, d)`, `fork()`, `StaleStrategy`, `run_comparison()`, `compare_wind_shift()` |
 | Loop | `world.py` | `World.tick()`, `.run(record)`, `.metrics()`, `.manifest()`, audit/pending/decide |
 | Lab | `evaluate.py` | `compare()`, `ablation()`, `replay()`, `run_one()` |
-| Window | `app.py`, `render.py` | Streamlit tabs: Simulation, Command, Fog of war, Results, Model, Data, Replay |
+| Window | `app.py`, `render.py` | Streamlit tabs: Simulation, Command (⚡ Disrupt now), Wind shift, Fog of war, Results, Model, Data, Replay |
 
 ## Conventions (easy bugs, keep them right)
 - Grid: row 0 = north, col 0 = west, cell = 100 m = 1 ha, step = 10 min. `nb(a, dr, dc)` gives `a[r+dr, c+dc]`.
@@ -61,8 +62,12 @@ Every layer is recorded REAL/ASSUMED in `data/raw/open_core/open_manifest.json` 
 - Burned area counts BURNING + BURNED + SUPPRESSED cells.
 - Units never enter burning cells; one unit per target; cooldown units get no task; crews have shift capacity.
 - Re-plan every step (tested: every 30 min was ~25% worse) and immediately on a weather event.
+- A **fire** = one connected burnt area that still burns (A, B by start time); every fire threatening ≥ 5 value
+  gets its best-placed unit. Failed units (`Unit.failed`) never move, act or get a task; `free` is False.
+- The drone flies ≤ 40 cells per step (`belief.DRONE_CELLS`), also back to base. Nothing teleports (tested).
+- Write text files with `encoding="utf-8"` (Windows default cp1252 breaks on → and ×).
 - Fuel and unit parameters in `grid.FUELS` / `agents.UNIT_TYPES` are ASSUMED; say so in docs.
 
 ## Where things are written
-`reports/` (comparison, ablation, fog_of_war, comms, model_metrics, data_quality_report), `models/`,
+`reports/` (comparison, wind_shift, ablation, fog_of_war, comms, model_metrics, data_quality_report), `models/`,
 `data/processed/grid_stack.npz`, `configs/study_area.json`, `configs/real_scenario.json`.
