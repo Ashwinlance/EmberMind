@@ -216,6 +216,9 @@ class Comms:
             for u in w.units:
                 if u.kind == "drone":
                     continue
+                if getattr(u, "failed", False):
+                    self.send(u.id, SECTOR, "unit_status", f"{u.id} at {tuple(u.pos)}: UNIT DOWN.", unit=u.id)
+                    continue
                 self.send(u.id, SECTOR, "unit_status", f"{u.id} at {tuple(u.pos)}, task "
                           f"{(u.task or {}).get('type', 'idle')}, load {u.load:.0f}/{u.p['capacity']:.0f}"
                           f"{', cooling down' if u.cooldown else ''}.", unit=u.id)

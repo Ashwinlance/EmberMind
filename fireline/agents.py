@@ -81,6 +81,7 @@ class Unit:
     task: dict | None = None
     path: list = field(default_factory=list)
     carry: float = 0.0
+    failed: bool = False          # broken down: never moves, acts or gets a task again (12th-hour challenge)
     log: dict = field(default_factory=lambda: dict(dist_m=0.0, water_l=0.0, active=0, idle=0,
                                                    cool=0, refills=0, retreats=0, breaks=0))
 
@@ -94,7 +95,7 @@ class Unit:
 
     @property
     def free(self):
-        return self.cooldown == 0
+        return self.cooldown == 0 and not self.failed
 
     # ---------- movement ----------
     def _blocked(self, world):
@@ -107,7 +108,7 @@ class Unit:
             Hh, Ww = world.state.fire.shape
             return [(r + dr, c + dc) for dr, dc in DIRS
                     if 0 <= r + dr < Hh and 0 <= c + dc < Ww and world.state.fire[r + dr, c + dc] != BURNING]
-        if t["type"] in ("break", "observe"):
+        if t["type"] in ("break", "observe", "retreat"):
             return [(t["r"], t["c"])]
         return [world.grid.base]
 
@@ -150,6 +151,8 @@ class Unit:
 
     # ---------- one 10-minute step ----------
     def act(self, world) -> list:
+        if self.failed:
+            return []
         if self.cooldown > 0:
             self.cooldown -= 1
             self.log["cool"] += 1
@@ -198,9 +201,9 @@ class Unit:
             if self.move(world):
                 self.log["breaks"] += 1
                 return [dict(type="break", r=t["r"], c=t["c"], amount=1.0, unit=self.id)]
-        elif t["type"] == "observe":
+        elif t["type"] in ("observe", "retreat"):
             if self.move(world):
-                self.task = None
+                self.task, self.path = None, []
         elif t["type"] == "refill":
             if self.move(world):
                 self.task, self.path = None, []
@@ -210,7 +213,7 @@ class Unit:
 
     def retreat_if_needed(self, world) -> bool:
         st = world.state
-        if self.kind == "drone" or st.fire[self.pos] != BURNING:
+        if self.kind == "drone" or self.failed or st.fire[self.pos] != BURNING:
             return False
         r, c = self.pos
         Hh, Ww = st.fire.shape

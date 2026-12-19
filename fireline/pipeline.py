@@ -26,13 +26,16 @@ def current_grid():
     return synthetic_nilgiris()
 
 
-def current_risk(g):
+def current_risk(g, weather=None):
     """(risk 0-1 for the optimiser, (ignition_prob, risk_class)) from the trained model,
-    or (None, None) -> the optimiser falls back to the rule-based index."""
+    or (None, None) -> the optimiser falls back to the rule-based index.
+    With `weather` (a 10-min weather row), the day's max wind is the current wind speed and the
+    blended rule index is weather-aware: used for predictive reassessment after a disruption."""
     p = Path("models/ignition_model.pkl")
     if not p.exists():
         return None, None
     from .model import ignition_prob_map, risk_class, risk_from_prob
     m = pickle.load(open(p, "rb"))["model"]
-    prob = ignition_prob_map(m, g, DRY_DAY)
-    return risk_from_prob(prob, g), (prob, risk_class(prob, g))
+    day = dict(DRY_DAY, wind_max=float(weather["wind_speed"])) if weather else DRY_DAY
+    prob = ignition_prob_map(m, g, day)
+    return risk_from_prob(prob, g, weather), (prob, risk_class(prob, g))

@@ -14,14 +14,18 @@ Every 10 minutes:
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from .agents import Unit
+from .grid import CELL_M
 from .sim import BURNED, BURNING, UNBURNED, DIRS, nb
 from .strategy import Optimised
 from .world import World
 
 P_DETECT, P_FALSE = 0.9, 0.02
+DRONE_CELLS = 40    # max cells the drone flies per 10-min step (24 km/h average incl. hovering; same as comms relay)
 RESCUE = False      # rescue nudging; off by default (tested: it erases the learning signal)
 PRIOR = dict(ros_mult=(0.6, 1.6), wind_bias=(-40.0, 40.0))
 
@@ -44,6 +48,18 @@ def viewshed(elev, tower, height=20.0, max_range=30):
         blocked |= elev[ri, ci] > line + 1.0
     vis = (~blocked) & (dist <= max_range)
     return vis
+
+
+def fly(pos, target, max_cells=DRONE_CELLS):
+    """Fly in a straight line toward target, at most max_cells this step (no teleporting).
+    Returns (new position, cells flown)."""
+    d = math.dist(pos, target)
+    if d <= max_cells:
+        new = tuple(int(x) for x in target)
+    else:                     # (max_cells - 1) keeps the rounded position inside the limit
+        k = (max_cells - 1) / d
+        new = (int(round(pos[0] + (target[0] - pos[0]) * k)), int(round(pos[1] + (target[1] - pos[1]) * k)))
+    return new, math.dist(pos, new)
 
 
 def disk(shape, center, radius):
@@ -74,6 +90,7 @@ class FogWorld(World):
         self.towers = [tuple(map(int, t1)), tuple(map(int, t2))]
         self.tower_vis = viewshed(grid.elevation, self.towers[0]) | viewshed(grid.elevation, self.towers[1])
         self.drone = Unit("D1", "drone", tuple(grid.base))
+        self.drone_home = False       # True while flying back to base to recharge
         self.patrol = [(16, 16), (16, 48), (48, 48), (48, 16)]
         self.patrol_i = 0
         self.particles, self.logw = [], np.zeros(n_particles)
@@ -168,15 +185,23 @@ class FogWorld(World):
         self.engine.step(self.state, w, actions)
         for u in self.units:
             u.retreat_if_needed(self)
-        # drone
-        if self.drone.free:
+        # drone: flies at most DRONE_CELLS per step, both to its target and back to base
+        if self.drone.free and self.drone_home:
+            self.drone.pos, dc = fly(self.drone.pos, tuple(self.grid.base))
+            self.drone.log["dist_m"] += dc * CELL_M
+            self.drone_reason = "D1 flying back to base to recharge"
+            if self.drone.pos == tuple(self.grid.base):
+                self.drone_home, self.drone.cooldown = False, self.drone.p["cooldown"]
+        elif self.drone.free:
             pb, _ = self.belief_map()
             tgt = self._drone_target(pb)
-            self.drone.pos = tgt              # 60 km/h covers the whole grid in one step
+            self.drone.pos, dc = fly(self.drone.pos, tgt)
+            self.drone.log["dist_m"] += dc * CELL_M
             self.drone.load -= 1
             self.drone.log["active"] += 1
-            if self.drone.load <= 0:
-                self.drone.pos, self.drone.cooldown = tuple(self.grid.base), self.drone.p["cooldown"]
+            # head home while the battery still covers the trip (one step of charge per DRONE_CELLS cells)
+            if self.drone.load <= math.ceil(math.dist(self.drone.pos, self.grid.base) / DRONE_CELLS):
+                self.drone_home = True
         else:
             self.drone.act(self)
         # particle filter

@@ -134,11 +134,33 @@ def synthetic_nilgiris(seed: int = 7) -> GridStack:
                      water, road, base=(base_r, 2), name=f"synthetic_nilgiris_seed{seed}")
 
 
-def rule_risk_index(grid: GridStack) -> np.ndarray:
-    """Rule-based risk (0-1) used until the ML model is ready: dryness x fuel x value."""
+def weather_danger(weather: dict) -> float:
+    """Fire-danger factor 0.3-1.0 from temperature, humidity, wind and rain
+    (same terms as comms.danger_level, minus 20 points per mm of rain in the step)."""
+    t, rh = float(weather.get("temp_c", 24.0)), float(weather.get("rh_pct", 35.0))
+    ws, rain = float(weather.get("wind_speed", 4.0)), float(weather.get("rain_mm", 0.0))
+    idx = 1.6 * (t - 10) + 0.9 * (60 - rh) + 3.0 * ws - 20.0 * rain
+    return float(np.clip(idx / 100.0, 0.3, 1.0))
+
+
+def rule_risk_index(grid: GridStack, weather: dict | None = None) -> np.ndarray:
+    """Rule-based risk (0-1) used until the ML model is ready: dryness x fuel x slope.
+
+    With `weather` it also reacts to the day, so it changes when the wind changes:
+      - windward slopes score higher: wind blowing UP a slope drives fire fastest
+        (exponential in wind speed, like the spread engine, scaled by slope up to 30 deg);
+      - the result saturates smoothly toward 1 (1 - exp(-1.5 x)) instead of being clipped;
+      - the whole map scales with weather_danger() (temperature, humidity, wind, rain).
+    Without `weather` it is the original static index."""
     ros0 = fuel_map(grid.veg, "ros0")
     mx = fuel_map(grid.veg, "mx")
     dry = np.clip(1 - grid.moisture / np.maximum(mx, 1e-6), 0, 1)
     r = ros0 * np.sqrt(grid.density) * dry * (1 + grid.slope / 30)
-    r = r / (r.max() + 1e-9)
+    r = r / (r.max() + 1e-9)       # 0-1 against the no-wind map, so a stronger wind can raise the level
+    if weather is not None:
+        from .sim import C_WIND
+        # aspect = downslope direction; it faces the wind when aspect == wind_from (wind then blows uphill)
+        facing = np.cos(np.radians(grid.aspect - float(weather.get("wind_from", 0.0))))
+        expo = np.exp(C_WIND * float(weather.get("wind_speed", 0.0)) * facing * np.clip(grid.slope, 0, 30) / 30)
+        r = (1 - np.exp(-1.5 * r * expo)) * weather_danger(weather)    # saturates smoothly below 1 (no ties)
     return np.where(grid.burnable, r, 0.0)

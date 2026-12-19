@@ -11,6 +11,8 @@ Optimised      : receding-horizon planner.
    4. Assignment: Hungarian algorithm on score = protected value / (1 + travel time), infeasible pairs
       excluded (cannot arrive before the fire, too intense, out of water, cooling down).
    5. Re-plan every step (10 min; tuned: every 30 min was worse) and immediately on a weather change.
+   6. Multi-fire triage: each separate fire (A, B, ...) gets its own candidate tasks, and every fire that
+      threatens real value gets at least its best-placed unit, so no dangerous front is left empty.
 Every assignment carries a human-readable reason (explained decisions).
 """
 from __future__ import annotations
@@ -18,12 +20,13 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from scipy.ndimage import label as cc_label
 from scipy.optimize import linear_sum_assignment
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from .agents import travel
-from .sim import BURNING, DIRS, DIST, UNBURNED, nb
+from .sim import BURNED, BURNING, DIRS, DIST, SUPPRESSED, UNBURNED, nb
 
 
 def predict_arrival(engine, state, weather, horizon_min=180.0):
@@ -65,6 +68,112 @@ def protected_value(arrival, pred, value):
     return ben.reshape(arrival.shape)
 
 
+MIN_FRONT_VALUE = 5.0     # a fire threatening less value than this (3 h look-ahead) gets no guaranteed unit
+
+
+def fronts_of(state, arrival, pred, value):
+    """Separate fires, named A, B, ... in order of ignition, with what each threatens in the look-ahead:
+    ha it reaches within 1 h and value it reaches within the horizon. A fire is one 8-connected BURNT area
+    (burning + burned + suppressed) that still burns, so the pieces of one fire split by suppression stay
+    one fire (tested: treating each piece as a fire scattered the units and burned more).
+    Returns (label grid of burning cells by fire, root grid = which fire reaches each cell first, fires)."""
+    burning = state.fire == BURNING
+    burnt = burning | (state.fire == BURNED) | (state.fire == SUPPRESSED)
+    blab, _ = cc_label(burnt, structure=np.ones((3, 3), int))
+    ids = np.unique(blab[burning])
+    lab = np.zeros_like(blab)
+    for new, k in enumerate(ids, 1):
+        lab[(blab == k) & burning] = new
+    n = len(ids)
+    root = lab.ravel().astype(int).copy()
+    if n == 0:
+        return lab, root.reshape(lab.shape), []
+    flat = arrival.ravel()
+    for i in np.argsort(np.where(np.isfinite(flat), flat, np.inf)):     # follow the spread tree outwards
+        if not np.isfinite(flat[i]):
+            break
+        if root[i] == 0 and pred[i] >= 0:
+            root[i] = root[pred[i]]
+    root = root.reshape(lab.shape)
+    fronts = []
+    for k in range(1, n + 1):
+        cells = lab == k
+        reach = (root == k) & ~burning
+        fronts.append(dict(label=k, cells=int(cells.sum()), t0=float(state.t_ignite[blab == ids[k - 1]].min()),
+                           ha_1h=int((reach & (arrival <= 60)).sum()), value_at_risk=float(value[reach].sum()),
+                           centroid=tuple(float(x) for x in np.argwhere(cells).mean(0))))
+    fronts.sort(key=lambda f: (f["t0"], -f["cells"]))
+    for i, f in enumerate(fronts):
+        f["name"] = chr(65 + i) if i < 26 else f"F{i + 1}"
+    return lab, root, fronts
+
+
+def add_front_tasks(tasks, st, ben, arrival, lab, root, fronts, breaks=True):
+    """Give every fire its own candidates (the global top-N lists can miss a small new fire),
+    and tag each task with the fire it belongs to."""
+    have = {(t["type"], t["r"], t["c"]) for t in tasks}
+    for f in fronts:
+        cells = np.argwhere(lab == f["label"])
+        fb = ben[cells[:, 0], cells[:, 1]]
+        for i in np.argsort(-fb)[:3]:
+            r, c = int(cells[i][0]), int(cells[i][1])
+            if fb[i] > 0 and ("attack", r, c) not in have:
+                tasks.append(dict(type="attack", r=r, c=c, ben=float(fb[i])))
+                have.add(("attack", r, c))
+        if breaks:
+            cand = np.argwhere((root == f["label"]) & np.isfinite(arrival) & (st.fire == UNBURNED) & (arrival >= 30))
+            if len(cand):
+                cb = ben[cand[:, 0], cand[:, 1]]
+                for i in np.argsort(-cb)[:5]:
+                    r, c = int(cand[i][0]), int(cand[i][1])
+                    if ("break", r, c) not in have:
+                        tasks.append(dict(type="break", r=r, c=c, ben=float(cb[i]), arr=float(arrival[r, c])))
+                        have.add(("break", r, c))
+    for t in tasks:
+        t["front"] = int(lab[t["r"], t["c"]] if t["type"] == "attack" else root[t["r"], t["c"]])
+    return tasks
+
+
+def _solve(S, forced):
+    S2 = S.copy()
+    for i, j in forced:                       # pin these unit-task pairs
+        S2[i, :] = -1e6
+        S2[:, j] = -1e6
+        S2[i, j] = 1e9
+    return linear_sum_assignment(-S2)
+
+
+def assign_covering_fronts(S, tasks, fronts):
+    """Hungarian assignment, then: every fire threatening at least MIN_FRONT_VALUE gets its best-placed
+    unit (pinned), and the rest is re-solved. Returns (rows, cols, pinned pairs)."""
+    ri, ci = _solve(S, [])
+    forced = []
+    for f in sorted(fronts, key=lambda f: -f["value_at_risk"]):
+        if f["value_at_risk"] < MIN_FRONT_VALUE:
+            continue
+        cols = [j for j, t in enumerate(tasks) if t.get("front") == f["label"]]
+        if not cols or any(S[i, j] > -1e5 and j in set(cols) for i, j in zip(ri, ci)):
+            continue
+        sub = S[:, cols].copy()
+        for i, _ in forced:
+            sub[i, :] = -1e6
+        if sub.max() <= -1e5:
+            continue                          # no unit can reach this fire in time
+        i, jj = np.unravel_index(int(np.argmax(sub)), sub.shape)
+        forced.append((int(i), cols[jj]))
+        ri, ci = _solve(S, forced)
+    return ri, ci, forced
+
+
+def triage_text(fronts, tasks, S, ri, ci):
+    per = {f["label"]: 0 for f in fronts}
+    for i, j in zip(ri, ci):
+        if S[i, j] > -1e5:
+            per[tasks[j].get("front", 0)] = per.get(tasks[j].get("front", 0), 0) + 1
+    return "triage: " + "; ".join(f"fire {f['name']} {f['ha_1h']} ha/h, {f['value_at_risk']:.0f} value at risk "
+                                  f"-> {per[f['label']]} unit(s)" for f in fronts)
+
+
 class NoIntervention:
     name = "no_intervention"
 
@@ -99,9 +208,12 @@ class Optimised:
     name = "optimised"
 
     def __init__(self, replan_every=1, horizon_min=180.0, safety_min=20.0,
-                 use_risk=True, use_lookahead=True, use_breaks=True):
+                 use_risk=True, use_lookahead=True, use_breaks=True, multi_front=True):
         self.K, self.H, self.safety = replan_every, horizon_min, safety_min
         self.use_risk, self.use_lookahead, self.use_breaks = use_risk, use_lookahead, use_breaks
+        self.multi_front = multi_front
+        self.blocked_targets = set()      # cells the planner believes are already covered (see disrupt.py)
+        self.last_triage = ""
         self.last_weather = None
         self.replans = 0
         self.last = {}
@@ -131,16 +243,21 @@ class Optimised:
             arrival, pred = predict_arrival(eng, st, w, 10.0)
         value = g.value * ((0.5 + world.risk) if self.use_risk else 1.0)
         ben = protected_value(arrival, pred, value)
-        self.last = dict(arrival=arrival, ben=ben)
+        lab, root, fronts = fronts_of(st, arrival, pred, value) if self.multi_front else (None, None, [])
+        self.last = dict(arrival=arrival, ben=ben, fronts=fronts, front_lab=lab)
+        fronts = [f for f in fronts if f["value_at_risk"] >= MIN_FRONT_VALUE]   # ignore smouldering splinters
+        multi = len(fronts) > 1
 
         units = [u for u in world.units if u.kind != "drone" and u.free]
-        # refill rules first
+        # refill rules first (a unit pulling back to safety finishes that first)
         for u in units:
+            if u.task and u.task["type"] == "retreat":
+                continue
             if u.kind == "engine" and (u.load < u.p["rate"] or
                                        (u.load < 0.35 * u.p["capacity"] and u.task is None)):
                 if not (u.task and u.task["type"] == "refill"):
                     u.task, u.path = dict(type="refill", reason="water low"), []
-        units = [u for u in units if not (u.task and u.task["type"] == "refill")]
+        units = [u for u in units if not (u.task and u.task["type"] in ("refill", "retreat"))]
         if not units:
             return 0
 
@@ -160,6 +277,9 @@ class Optimised:
                     r, c = cand[i]
                     tasks.append(dict(type="break", r=int(r), c=int(c), ben=float(cb[i]),
                                       arr=float(arrival[r, c])))
+        if multi:
+            add_front_tasks(tasks, st, ben, arrival, lab, root, fronts, breaks=self.use_breaks)
+        tasks = [t for t in tasks if (t["r"], t["c"]) not in self.blocked_targets]
         if not tasks:
             return 0
 
@@ -191,18 +311,28 @@ class Optimised:
                         (u.task.get("r"), u.task.get("c")) == (r, c):
                     score *= 1.2                     # stickiness: avoid thrashing
                 S[i, j], T[i, j] = score, tr
-        ri, ci = linear_sum_assignment(-S)
+        if multi:
+            ri, ci, pinned = assign_covering_fronts(S, tasks, fronts)
+            txt = triage_text(fronts, tasks, S, ri, ci)
+            if txt != self.last_triage:
+                world.log_decision(txt)
+                self.last_triage = txt
+        else:
+            (ri, ci), pinned = linear_sum_assignment(-S), []
+        names = {f["label"]: f["name"] for f in fronts}
         n = 0
         for i, j in zip(ri, ci):
             u, t = units[i], tasks[j]
             if S[i, j] <= -1e5:
                 continue
-            ha = t["ben"] / max(value[t["r"], t["c"]], 1e-9) if value[t["r"], t["c"]] > 0 else t["ben"]
+            tag = f" [fire {names.get(t.get('front'), '?')}]" if multi else ""
+            if (i, j) in pinned:
+                tag += " (guaranteed cover for this fire)"
             if t["type"] == "attack":
-                reason = (f"{u.id} -> attack ({t['r']},{t['c']}): front cell feeding ~{t['ben']:.0f} value "
+                reason = (f"{u.id} -> attack ({t['r']},{t['c']}){tag}: front cell feeding ~{t['ben']:.0f} value "
                           f"of predicted spread, {T[i, j]:.0f} min to reach")
             else:
-                reason = (f"{u.id} -> firebreak ({t['r']},{t['c']}): fire arrives in {t['arr']:.0f} min, "
+                reason = (f"{u.id} -> firebreak ({t['r']},{t['c']}){tag}: fire arrives in {t['arr']:.0f} min, "
                           f"protects up to {t['ben']:.0f} value, {T[i, j]:.0f} min to reach")
             new = dict(type=t["type"], r=t["r"], c=t["c"], reason=reason)
             if not (u.task and u.task.get("type") == new["type"] and
@@ -300,14 +430,19 @@ class Robust(Optimised):
         wts = np.array([f[2] for f in F]); wts = wts / wts.sum()
         A = np.stack([f[0] for f in F])
         Bm = np.stack([protected_value(f[0], f[1], value) for f in F])
-        self.last = dict(arrival=arrival, ben=ben, arrival_ens=A)
+        lab, root, fronts = fronts_of(st, arrival, pred, value) if self.multi_front else (None, None, [])
+        self.last = dict(arrival=arrival, ben=ben, arrival_ens=A, fronts=fronts, front_lab=lab)
+        fronts = [f for f in fronts if f["value_at_risk"] >= MIN_FRONT_VALUE]
+        multi = len(fronts) > 1
 
         units = [u for u in world.units if u.kind != "drone" and u.free]
         for u in units:
+            if u.task and u.task["type"] == "retreat":
+                continue
             if u.kind == "engine" and (u.load < u.p["rate"] or (u.load < 0.35 * u.p["capacity"] and u.task is None)):
                 if not (u.task and u.task["type"] == "refill"):
                     u.task, u.path = dict(type="refill", reason="water low"), []
-        units = [u for u in units if not (u.task and u.task["type"] == "refill")]
+        units = [u for u in units if not (u.task and u.task["type"] in ("refill", "retreat"))]
         if not units:
             return 0
 
@@ -324,6 +459,9 @@ class Robust(Optimised):
             for i in np.argsort(-cb)[:25]:
                 r, c = cand[i]
                 tasks.append(dict(type="break", r=int(r), c=int(c), ben=float(cb[i])))
+        if multi:      # robust firebreaks come from the ensemble; per-fire extras are direct attacks
+            add_front_tasks(tasks, st, ben, arrival, lab, root, fronts, breaks=False)
+        tasks = [t for t in tasks if (t["r"], t["c"]) not in self.blocked_targets]
         if not tasks:
             return 0
 
@@ -370,7 +508,14 @@ class Robust(Optimised):
                 if u.task and u.task.get("type") == t["type"] and (u.task.get("r"), u.task.get("c")) == (r, c):
                     score *= 1.2
                 S[i, j], T[i, j], C[i, j] = score, tr, conf
-        ri, ci = linear_sum_assignment(-S)
+        if multi:
+            ri, ci, _ = assign_covering_fronts(S, tasks, fronts)
+            txt = triage_text(fronts, tasks, S, ri, ci)
+            if txt != self.last_triage:
+                world.log_decision(txt)
+                self.last_triage = txt
+        else:
+            ri, ci = linear_sum_assignment(-S)
         for k in sorted(held, key=lambda x: -x[3])[:2]:        # log only the most valuable held bets
             world.request_verification(*k[:3], k[4])
         n = 0

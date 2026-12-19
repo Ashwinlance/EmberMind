@@ -154,10 +154,11 @@ def ignition_prob_map(model, g: GridStack, day: dict) -> np.ndarray:
     return out
 
 
-def risk_from_prob(p, g):
-    """0-1 risk for the optimiser: normalised ignition probability blended with the rule index."""
+def risk_from_prob(p, g, weather=None):
+    """0-1 risk for the optimiser: normalised ignition probability blended with the rule index
+    (weather-aware when `weather` is given)."""
     q = p / (np.quantile(p[g.burnable], 0.99) + 1e-12)
-    return np.clip(0.5 * np.clip(q, 0, 1) + 0.5 * rule_risk_index(g), 0, 1)
+    return np.clip(0.5 * np.clip(q, 0, 1) + 0.5 * rule_risk_index(g, weather), 0, 1)
 
 
 def risk_class(p, g):

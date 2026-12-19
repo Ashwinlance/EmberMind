@@ -20,6 +20,10 @@ SCENARIOS = {
                        events=[dict(step=12, wind_from=200.0, wind_speed=7.0)]),
     "upslope":    dict(ignition=(44, 30), wind_speed=4.0, wind_from=180.0,
                        events=[dict(step=30, rain_mm=2.0, until=36)]),
+    # remote north-east fire, far from the base, limited resources: tuned so fire 1 still has an
+    # active front at hour 12 (step 72) with the optimised strategy (12th-hour challenge, simulated time)
+    "long_burn":  dict(ignition=(10, 42), wind_speed=5.0, wind_from=225.0, events=[],
+                       roster=dict(n_engines=2, n_crews=2)),
 }
 
 
@@ -83,7 +87,7 @@ class World:
         self.ignition = ignition or nearest_burnable(grid, self.sc["ignition"])
         self.state = self.engine.init_state([self.ignition], seed=seed)
         self.weather = make_weather(self.sc, steps)
-        self.units = roster if roster is not None else default_roster(grid.base)
+        self.units = roster if roster is not None else default_roster(grid.base, **self.sc.get("roster", {}))
         self.start_roster = [(u.id, u.kind, [int(x) for x in u.pos]) for u in self.units]
         self.costs = {k: cell_minutes(grid, k) for k in ("engine", "crew", "drone")}
         self.risk = rule_risk_index(grid) if risk is None else risk
@@ -95,6 +99,8 @@ class World:
         self.pending = {}             # held decisions waiting for verification / commander approval
         self.verify_requests = []     # cells the drone should look at first
         self.contained_at = None
+        self.events = []              # timeline: disruptions (step, wind change, failed unit, new ignition)
+        self.disrupted_at = None
         self.burned_curve = []
         self.runtime = 0.0
 
