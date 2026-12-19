@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+keys.env
+.cdsapirc
+data/
+models/
+reports/
+configs/real_scenario.json
