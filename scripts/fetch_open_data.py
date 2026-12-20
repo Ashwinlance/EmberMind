@@ -3,7 +3,8 @@ Fireline itself then runs offline from the saved files.
 
     python scripts/fetch_open_data.py                 # everything that is missing
     python scripts/fetch_open_data.py --only weather  # one source: dem, worldcover, weather, osm, firms
-    python scripts/fetch_open_data.py --pick-box      # after FIRMS: move the box to where most fires were
+    python scripts/fetch_open_data.py --pick-box      # after FIRMS: list the 5 boxes with the most fires
+    python scripts/fetch_open_data.py --pick-box 2    # move the study area to box 2 (then run again)
 
 Keys are read automatically from keys.env (or the app's Data setup tab):
     FIRMS_MAP_KEY     required for fire history
@@ -14,12 +15,14 @@ Everything is saved to data/raw/open/ with a sources.json note (source, licence,
 import argparse
 import json
 import math
+import os
 import sys
 import time
 from datetime import date, timedelta
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 import requests  # noqa: E402
 
@@ -150,57 +153,152 @@ def fetch_osm(area):
 
 
 # ---------------------------------------------------------------- FIRMS
-def fetch_firms(area, district_bbox="76.2,11.2,77.1,11.7"):
+FIRMS_BBOX = "76.2,11.2,77.1,11.7"          # W,S,E,N: Nilgiris district rectangle
+
+
+def fetch_firms(area, district_bbox=FIRMS_BBOX):
     if not keys.get("FIRMS_MAP_KEY"):
         print("FIRMS: skipped, FIRMS_MAP_KEY not set (add it to keys.env or the app's Data setup tab)")
         return
     if (OUT / "firms_viirs.csv").exists():
         print("FIRMS: already have it"); return
-    import os
-    import subprocess
-    env = dict(os.environ, FIRMS_MAP_KEY=keys.get("FIRMS_MAP_KEY"))
-    script = Path(__file__).with_name("fetch_firms.py")
-    subprocess.run([sys.executable, str(script), "--bbox", district_bbox, "--season"], env=env, check=False)
-    src = Path("data/raw/supplementary/firms_viirs_nilgiris.csv")
-    if src.exists():
-        src.replace(OUT / "firms_viirs.csv")
-        note("firms", file="firms_viirs.csv", source="NASA FIRMS VIIRS 375 m active fire (S-NPP, NOAA-20, NOAA-21)",
-             licence="NASA open data; cite FIRMS (see earthdata.nasa.gov FIRMS citation)", bbox=district_bbox)
+    import subprocess                                  # the script reads keys.env itself
+    subprocess.run([sys.executable, str(Path(__file__).with_name("fetch_firms.py")),
+                    "--bbox", district_bbox, "--season"], check=False)
 
 
-def pick_box(area):
-    """Move the study area to the 6.4 km box with the most FIRMS detections."""
+# ---------------------------------------------------------------- pick the study box from FIRMS
+BURNABLE_WC = [10, 20, 30, 40, 95, 100]      # WorldCover classes Fireline treats as fuel
+BOX_FILES = ["*.geojson", "osm.json", "openmeteo_hourly.csv", "dem_cop30_box.tif"]   # tied to one box
+CANDIDATES = OUT / "box_candidates.json"
+
+
+def _tile_limits():
+    """(W, S, E, N) of the 1-degree DEM tile on disk: a box must not cross its edge (no elevation there)."""
+    import re
+    for f in OUT.glob("Copernicus_DSM_10_*_DEM.tif"):
+        m = re.search(r"_([NS])(\d+)_00_([EW])(\d+)_00_DEM", f.name)
+        if m:
+            la = int(m[2]) * (1 if m[1] == "N" else -1)
+            lo = int(m[4]) * (1 if m[3] == "E" else -1)
+            return lo, la, lo + 1, la + 1
+    return None
+
+
+def rank_boxes(bbox=FIRMS_BBOX, top=5, firms_csv=None):
+    """Rank 6.4 km boxes by distinct fire cell-days on burnable land (what the ignition model learns from).
+    Only boxes fully inside the downloaded FIRMS area and the DEM tile on disk. Overlapping boxes are
+    skipped so the top 5 are different places."""
+    import numpy as np
     import pandas as pd
-    p = OUT / "firms_viirs.csv"
-    if not p.exists():
-        print("pick-box: no FIRMS file yet"); return
-    df = pd.read_csv(p)
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.windows import from_bounds as win_from_bounds
+
+    W0, S0, E0, N0 = map(float, bbox.split(","))
+    t = _tile_limits()
+    if t:
+        W0, S0, E0, N0 = max(W0, t[0]), max(S0, t[1]), min(E0, t[2]), min(N0, t[3])
+    df = pd.read_csv(firms_csv or OUT / "firms_viirs.csv")
     df = df[df["confidence"].astype(str).str.lower().str[0].isin(["n", "h"])]
-    step_lat = 6400 / 111_320
-    best, cnt = None, -1
-    for la in [11.2 + i * step_lat / 4 for i in range(int(0.5 / step_lat * 4))]:
-        step_lon = 6400 / (111_320 * math.cos(math.radians(la)))
-        for lo in [76.2 + j * step_lon / 4 for j in range(int(0.9 / step_lon * 4))]:
-            k = ((df.latitude >= la) & (df.latitude < la + step_lat) &
-                 (df.longitude >= lo) & (df.longitude < lo + step_lon)).sum()
-            if k > cnt:
-                best, cnt = (la + step_lat / 2, lo + step_lon / 2), k
-    area.update(center_lat=round(best[0], 5), center_lon=round(best[1], 5),
-                name=f"Most-fires box from FIRMS ({cnt} detections)")
+    df = df[(df.longitude >= W0) & (df.longitude < E0) & (df.latitude >= S0) & (df.latitude < N0)]
+
+    # land cover at ~100 m for the whole search area, read once from the WorldCover tile on disk
+    lat_mid = (S0 + N0) / 2
+    dlat, dlon = 100 / 111_320, 100 / (111_320 * math.cos(math.radians(lat_mid)))
+    h, w = int(round((N0 - S0) / dlat)), int(round((E0 - W0) / dlon))
+    wc = sorted(OUT.glob("*WorldCover*Map.tif"))[0]
+    with rasterio.open(wc) as src:
+        win = win_from_bounds(W0, S0, E0, N0, src.transform)
+        lc = src.read(1, window=win, out_shape=(h, w), resampling=Resampling.mode, boundless=True, fill_value=0)
+    r = np.clip(((N0 - df.latitude.values) / dlat).astype(int), 0, h - 1)
+    c = np.clip(((df.longitude.values - W0) / dlon).astype(int), 0, w - 1)
+    df = df.assign(r=r, c=c)[np.isin(lc[r, c], BURNABLE_WC)]
+    cd = df.drop_duplicates(["acq_date", "r", "c"])           # one per fire cell-day
+    la, lo, day = cd.latitude.values, cd.longitude.values, cd.acq_date.values
+
+    hl, step_lat = 3200 / 111_320, 1600 / 111_320
+    rows = []
+    for clat in np.arange(S0 + hl, N0 - hl + 1e-9, step_lat):
+        hw = 3200 / (111_320 * math.cos(math.radians(clat)))
+        for clon in np.arange(W0 + hw, E0 - hw + 1e-9, hw / 2):
+            m = (la >= clat - hl) & (la < clat + hl) & (lo >= clon - hw) & (lo < clon + hw)
+            if not m.any():
+                continue
+            r0, r1 = int((N0 - clat - hl) / dlat), int((N0 - clat + hl) / dlat)
+            c0, c1 = int((clon - hw - W0) / dlon), int((clon + hw - W0) / dlon)
+            sub = lc[r0:r1, c0:c1]
+            rows.append(dict(center_lat=round(float(clat), 5), center_lon=round(float(clon), 5),
+                             fire_cell_days=int(m.sum()), fire_days=int(len(set(day[m]))),
+                             fire_years=int(len({d[:4] for d in day[m]})),
+                             burnable_pct=round(100 * float(np.isin(sub, BURNABLE_WC).mean())),
+                             cropland_pct=round(100 * float((sub == 40).mean())),
+                             built_pct=round(100 * float((sub == 50).mean())), hw=hw))
+    rows.sort(key=lambda x: -x["fire_cell_days"])
+    picked = []
+    for x in rows:                                            # skip boxes overlapping a better one
+        if all(abs(x["center_lat"] - p["center_lat"]) >= 2 * hl or abs(x["center_lon"] - p["center_lon"]) >= 2 * x["hw"]
+               for p in picked):
+            picked.append(x)
+        if len(picked) == top:
+            break
+    for i, x in enumerate(picked, 1):
+        x.pop("hw"); x["rank"] = i
+        x["map"] = f"https://www.openstreetmap.org/?mlat={x['center_lat']}&mlon={x['center_lon']}#map=13/{x['center_lat']}/{x['center_lon']}"
+    return picked, dict(search_area=[W0, S0, E0, N0], detections=int(len(df)), fire_cell_days=int(len(cd)))
+
+
+def pick_box(area, choice=0):
+    """choice 0: list the top 5 boxes (moves nothing). choice N: move the study area to box N."""
+    if not (OUT / "firms_viirs.csv").exists():
+        print("pick-box: no FIRMS file yet (run: python scripts/fetch_firms.py --season)"); return
+    if choice == 0:
+        top, info = rank_boxes()
+        CANDIDATES.write_text(json.dumps(dict(info, boxes=top), indent=2), encoding="utf-8")
+        print(f"Search area W,S,E,N {info['search_area']}: {info['detections']} detections on burnable land, "
+              f"{info['fire_cell_days']} fire cell-days (100 m). Current box: {area['center_lat']}, {area['center_lon']}")
+        for x in top:
+            print(f"#{x['rank']}  centre {x['center_lat']}, {x['center_lon']}  fire cell-days {x['fire_cell_days']}  "
+                  f"fire days {x['fire_days']}  years {x['fire_years']}  burnable {x['burnable_pct']}%  "
+                  f"cropland {x['cropland_pct']}%  built-up {x['built_pct']}%\n     {x['map']}")
+        print("Choose one with:  python scripts/fetch_open_data.py --pick-box N")
+        return
+    boxes = json.loads(CANDIDATES.read_text(encoding="utf-8"))["boxes"]
+    x = boxes[choice - 1]
+    moved_km = math.hypot((x["center_lat"] - area["center_lat"]) * 111.32,
+                          (x["center_lon"] - area["center_lon"]) * 111.32 * math.cos(math.radians(x["center_lat"])))
+    if moved_km > 3:                       # OSM / weather / box DEM belong to the old box: set aside, never delete
+        old = OUT / f"old_box_{area['center_lat']}_{area['center_lon']}"
+        old.mkdir(exist_ok=True)
+        src_note = json.loads((OUT / "sources.json").read_text(encoding="utf-8")) if (OUT / "sources.json").exists() else {}
+        kept = {}
+        for pat in BOX_FILES:
+            for f in OUT.glob(pat):
+                f.replace(old / f.name)
+                for k, v in list(src_note.items()):
+                    if isinstance(v, dict) and v.get("file") == f.name:
+                        kept[k] = src_note.pop(k)
+                print(f"  set aside {f.name} -> {old.name}/")
+        (old / "sources.json").write_text(json.dumps(kept, indent=2), encoding="utf-8")
+        (OUT / "sources.json").write_text(json.dumps(src_note, indent=2), encoding="utf-8")
+    area.update(center_lat=x["center_lat"], center_lon=x["center_lon"],
+                name=f"FIRMS box #{choice}: {x['fire_cell_days']} fire cell-days, {x['burnable_pct']}% burnable")
     save_area(area)
-    print(f"pick-box: study area moved to {area['center_lat']}, {area['center_lon']} ({cnt} detections). "
-          "Re-run this script so DEM / weather / OSM match the new box.")
+    print(f"pick-box: study area moved {moved_km:.1f} km to {x['center_lat']}, {x['center_lon']}. "
+          "Next: python scripts/fetch_open_data.py   (OSM + weather for the new box), then python run_all.py")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=["dem", "worldcover", "weather", "osm", "firms"])
-    ap.add_argument("--pick-box", action="store_true")
+    ap.add_argument("--pick-box", nargs="?", const=0, type=int, metavar="N",
+                    help="no N: list the top 5 boxes; N: move the study area to box N")
     a = ap.parse_args()
+    os.chdir(ROOT)                                       # all data paths are relative to the project folder
     OUT.mkdir(parents=True, exist_ok=True)
     area = load_area()
-    if a.pick_box:
-        return pick_box(area)
+    if a.pick_box is not None:
+        return pick_box(area, a.pick_box)
     print(f"Study area: {area['name']} centre {area['center_lat']}, {area['center_lon']}")
     print("Keys:", keys.status())
     jobs = dict(dem=fetch_dem, worldcover=fetch_worldcover, weather=fetch_weather, osm=fetch_osm, firms=fetch_firms)
@@ -210,7 +308,7 @@ def main():
         try:
             fn(area)
         except Exception as e:                           # one failing source never stops the others
-            print(f"{name}: error {e}")
+            print(keys.redact(f"{name}: error {e}"))     # errors can quote a URL that holds a key
     print("Done. Next: python run_all.py")
 
 

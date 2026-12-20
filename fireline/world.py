@@ -27,6 +27,23 @@ SCENARIOS = {
 }
 
 
+REAL_SCENARIOS = "configs/real_scenarios.json"     # written by scripts/tune_scenarios.py for one real grid
+
+
+def scenario_for(grid, name, path=REAL_SCENARIOS):
+    """Scenario `name` for this grid. The built-in values were chosen on the synthetic map; for a real
+    grid, scripts/tune_scenarios.py re-picks ignition / wind / roster so the fire is still burning when
+    the disruption hits. Those overrides apply only to the exact grid they were tuned on (data hash)."""
+    from pathlib import Path
+    sc = dict(SCENARIOS[name])
+    if Path(path).exists():
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        if d.get("grid_hash") == grid.data_hash():
+            for k, v in d.get("scenarios", {}).get(name, {}).items():
+                sc[k] = tuple(v) if k == "ignition" else v
+    return sc
+
+
 def load_real_scenario(path="configs/real_scenario.json"):
     """Real day built from open data: ignition from FIRMS (if any) and hourly Open-Meteo weather."""
     import json
@@ -81,7 +98,7 @@ class World:
                  noise_sigma=0.2, risk=None, ignition=None, roster=None):
         self.grid = grid
         self.sc_name = scenario
-        self.sc = SCENARIOS[scenario] if isinstance(scenario, str) else scenario
+        self.sc = scenario_for(grid, scenario) if isinstance(scenario, str) else scenario
         self.steps, self.seed = steps, seed
         self.engine = Engine(grid, noise_sigma=noise_sigma)
         self.ignition = ignition or nearest_burnable(grid, self.sc["ignition"])

@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-KEYS_FILE = Path("keys.env")
+KEYS_FILE = Path(__file__).resolve().parents[1] / "keys.env"     # project folder, wherever you run from
 KNOWN = {"FIRMS_MAP_KEY": "NASA FIRMS (fire history)",
          "OPENTOPO_API_KEY": "OpenTopography (DEM, optional)"}
 
@@ -57,6 +57,15 @@ def save(updates: dict, path: Path = KEYS_FILE):
 
 def mask(value) -> str:
     return "not set" if not value else f"set (••••{value[-4:]})"
+
+
+def redact(text, path: Path = KEYS_FILE, extra=()) -> str:
+    """Replace every known key value in `text` (e.g. an error that quotes a URL) with ••••last4."""
+    text = str(text)
+    for v in [*load(path).values(), *extra]:
+        if v and len(v) >= 6:
+            text = text.replace(v, f"••••{v[-4:]}")
+    return text
 
 
 def status(path: Path = KEYS_FILE) -> dict:

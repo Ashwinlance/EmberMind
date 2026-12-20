@@ -18,7 +18,7 @@ from fireline.grid import VEG_NAMES, synthetic_nilgiris
 from fireline.render import base_rgb, frame_rgb, snapshot
 from fireline.sim import BURNED, BURNING, SUPPRESSED
 from fireline.strategy import Robust
-from fireline.world import SCENARIOS, World
+from fireline.world import SCENARIOS, World, scenario_for
 
 st.set_page_config(page_title="Fireline", layout="wide")
 st.markdown("<div style='background:#7a1f00;color:white;padding:6px 12px;border-radius:6px;font-weight:600'>"
@@ -53,7 +53,7 @@ UNIT_COL = {"engine": "#1f5fff", "crew": "#ffffff", "drone": "#ff00ff"}
 with st.sidebar:
     st.caption(f"Grid: {grid_src} · 64×64 · 100 m cells · 10-min steps")
     sc_name = st.selectbox("Scenario", list(SCENARIOS), index=0)
-    sc = dict(SCENARIOS[sc_name])
+    sc = scenario_for(grid, sc_name)              # real-grid overrides when tuned for this grid
     r = st.number_input("Ignition row", 0, 63, sc["ignition"][0])
     c = st.number_input("Ignition col", 0, 63, sc["ignition"][1])
     ws = st.slider("Wind speed (m/s)", 0.0, 15.0, float(sc["wind_speed"]), 0.5)
@@ -293,7 +293,7 @@ with TAB_WS:
     rev = cB.checkbox("Reverse the wind (+180°)", value=True)
     spd = cB.slider("Wind speed ×", 1.0, 3.0, 1.8, 0.1)
     sc_arg = sc_key or scenario
-    ids = [u.id for u in default_roster(grid.base, **(SCENARIOS[sc_key] if sc_key else scenario).get("roster", {}))]
+    ids = [u.id for u in default_roster(grid.base, **(scenario_for(grid, sc_key) if sc_key else scenario).get("roster", {}))]
     fail = cC.selectbox("Failed unit", ["auto", "none", *ids], help="auto = the engine on the most valuable task")
     ign_mode = cC.selectbox("Second ignition", ["auto", "none", "pick a cell"],
                             help="auto = highest-risk cell at least 15 cells from fire 1")

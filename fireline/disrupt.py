@@ -385,6 +385,21 @@ def _paired(g, a, b, col="additional_burned_ha"):
     return x, y, diff
 
 
+def long_burn_setup(grid, n_active, n):
+    """One line, built from the scenario actually used on this grid, so it stays right after re-tuning."""
+    from .grid import VEG_NAMES
+    from .world import nearest_burnable, scenario_for
+    sc = scenario_for(grid, "long_burn")
+    r, c = nearest_burnable(grid, sc["ignition"])
+    ro = dict(dict(n_engines=3, n_crews=3), **sc.get("roster", {}))
+    km = 0.1 * float(np.hypot(r - grid.base[0], c - grid.base[1]))
+    return (f"Setup: `long_burn` is a remote fire at row {r}, col {c} ({VEG_NAMES[int(grid.veg[r, c])].lower()}, "
+            f"{km:.1f} km from the base), wind {sc['wind_speed']:g} m/s from {sc['wind_from']:g}°, only "
+            f"{ro['n_engines']} engines + {ro['n_crews']} crews, chosen so fire 1 is still burning at hour 12 "
+            f"(here {n_active}/{n} seeds). At the disruption the run is copied, so original and adapted face "
+            "identical conditions: same fire, weather, failed unit, second fire and random numbers.")
+
+
 def wind_shift_markdown(df, grid, seeds):
     d = Disruption()
     L = ["# 12th-hour challenge: THE WIND SHIFT (SIMULATED results)", "",
@@ -404,7 +419,10 @@ def wind_shift_markdown(df, grid, seeds):
          "- **baseline**: nearest-fire dispatch (reference).", ""]
     for case, g in df.groupby("case", sort=False):
         ad = g[g.strategy == "adapted"]
-        L += [f"## {case}", "",
+        L += [f"## {case}", ""]
+        if g["scenario"].iloc[0] == "long_burn":
+            L += [long_burn_setup(grid, int(ad["fire1_active"].sum()), len(ad)), ""]
+        L += [
               f"Fire 1 still active at the disruption in {int(ad['fire1_active'].sum())}/{len(ad)} seeds. "
               f"Newly at risk after the shift: {ad['newly_at_risk_ha'].mean():.0f} ha (mean). "
               f"Adapted re-plan: {ad['replan_ms'].mean():.0f} ms mean, {ad['replan_ms'].max():.0f} ms max. "

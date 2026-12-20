@@ -1,6 +1,6 @@
 """One command: data -> preprocessing -> model -> simulation experiments -> reports.
 
-    python run_all.py            # full run (about 2-4 minutes)
+    python run_all.py            # full run (about 4-6 minutes)
     python run_all.py --quick    # fewer seeds, for a fast check
 
 If data/raw/core/ is empty, SYNTHETIC stand-in data is generated first (clearly labelled).
@@ -64,4 +64,21 @@ say("ablation -> reports/ablation.md\n" + t.to_string())
 from fireline.belief import compare_fog
 f = compare_fog(grid, seeds=2 if quick else 4)
 say("fog of war -> reports/fog_of_war.md\n" + f.to_string())
-say("done. Launch the UI with:  streamlit run app.py")
+
+from fireline.disrupt import compare_wind_shift
+compare_wind_shift(grid, seeds=seeds, risk=risk, ablation=not quick)
+md = Path("reports/wind_shift.md").read_text(encoding="utf-8")
+say("12th-hour wind shift -> reports/wind_shift.md\n" +
+    "\n".join(l for l in md.splitlines() if l.startswith(("## ", "| adapted vs"))))
+
+from fireline.comms import Comms, compare_relay
+t = compare_relay(grid, seeds=2 if quick else 4, risk=risk)
+say("comms: drone relay on vs off -> reports/comms.md\n" + t.to_string())
+from fireline.world import World
+w = World(grid, "wind_shift", "optimised", seed=0, risk=risk)
+w.comms = Comms(w, relay=True)
+w.run()
+w.comms.save("reports/comms_demo")
+say(f"sample comms run -> reports/comms_demo/ ({len(w.comms.msgs)} messages, "
+    f"{w.comms.metrics()['cap_files']} CAP files, status Exercise)")
+say("done. Launch the UI with:  python -m streamlit run app.py")

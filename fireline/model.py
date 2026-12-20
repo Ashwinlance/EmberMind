@@ -24,6 +24,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .grid import GRASS, PLANT, SCRUB, SHOLA, GridStack, rule_risk_index
 
+FIRE_SEASON = (1, 2, 3, 4, 5)   # FIRMS is downloaded for Jan-May only: other months would be false "no fire"
 FEATURES = ["elevation", "slope", "is_grass", "is_shola", "is_plant", "is_scrub", "density", "moisture",
             "dist_road", "temp_max", "rh_min", "wind_max", "days_since_rain", "dryness"]
 
@@ -77,13 +78,16 @@ def _fast_label(df, ign):
 
 def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="models", neg_frac=0.08, seed=0):
     rng = np.random.default_rng(seed)
-    dw = daily_weather_features(pd.read_csv(Path(raw, "daily_weather.csv")))
+    dw = daily_weather_features(pd.read_csv(Path(raw, "daily_weather.csv")))   # days-since-rain needs all days
+    dw = dw[dw["date"].dt.month.isin(FIRE_SEASON)].reset_index(drop=True)      # ...then keep the fire season
     ign = pd.read_csv(Path(raw, "historical_ignitions.csv"))
+    ign = ign[pd.to_datetime(ign["date"]).dt.month.isin(FIRE_SEASON)]
     df = cell_day_frame(g, dw, ign)
     year = pd.to_datetime(df["date"]).dt.year
     years = sorted(year.unique())
-    tr_m, va_m, te_m = year <= years[-3], year == years[-2], year == years[-1]
-    if len(years) < 3:                   # fall back to 2-way split
+    if len(years) >= 3:
+        tr_m, va_m, te_m = year <= years[-3], year == years[-2], year == years[-1]
+    else:                                # fewer than 3 seasons: 2-way split
         tr_m, va_m, te_m = year < years[-1], year < years[-1], year == years[-1]
     # subsample negatives in training only (weights keep probabilities honest)
     keep = (df["y"] == 1) | (rng.random(len(df)) < neg_frac)
@@ -132,7 +136,13 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
           f"Train seasons ≤ {years[-3] if len(years) >= 3 else years[-2]}, calibration {years[-2]}, "
           f"test {years[-1]} (time-based split, no leakage).",
           f"Test rows: {len(te):,} cell-days, positives: {int(te['y'].sum())} "
-          f"(rate {te['y'].mean():.5f}). Accuracy is not reported: it is meaningless at this imbalance.", "",
+          f"(rate {te['y'].mean():.5f}). Accuracy is not reported: it is meaningless at this imbalance.",
+          f"Fire-season days only (months {FIRE_SEASON[0]}-{FIRE_SEASON[-1]}): fire history covers those months only. "
+          f"Fire cell-days: train {int(df.loc[tr_m, 'y'].sum())}, calibration {int(df.loc[va_m, 'y'].sum())}, "
+          f"test {int(te['y'].sum())}.",
+          "Fire cell-days per year: " + ", ".join(f"{y} {n}" for y, n in df.groupby(year)['y'].sum().astype(int).items()) + ".",
+          "Label caveat: a satellite detection (375 m pixel for VIIRS) is placed in the one 100 m cell under the "
+          "pixel centre; the burn can be anywhere in about 4 x 4 cells, so cell-level scores are pessimistic.", "",
           "| model | ROC-AUC | PR-AUC | Brier |", "|---|---|---|---|"]
     md += [f"| {r.model} | {r.roc_auc:.3f} | {r.pr_auc:.4f} | {'n/a (score, not a probability)' if np.isnan(r.brier) else f'{r.brier:.6f}'} |" for r in met.itertuples()]
     md += ["", "## Permutation importance (PR-AUC drop)", "", "| feature | importance |", "|---|---|"]
