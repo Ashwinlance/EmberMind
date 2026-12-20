@@ -4,7 +4,8 @@ Fireline itself then runs offline from the saved files.
     python scripts/fetch_open_data.py                 # everything that is missing
     python scripts/fetch_open_data.py --only weather  # one source: dem, worldcover, weather, osm, firms
     python scripts/fetch_open_data.py --pick-box      # after FIRMS: list the 5 boxes with the most fires
-    python scripts/fetch_open_data.py --pick-box 2    # move the study area to box 2 (then run again)
+    python scripts/fetch_open_data.py --pick-box --score-box A=11.45,76.60   # also score your own centres
+    python scripts/fetch_open_data.py --pick-box 2    # move the study area to box 2 (or A; then run again)
 
 Keys are read automatically from keys.env (or the app's Data setup tab):
     FIRMS_MAP_KEY     required for fire history
@@ -25,6 +26,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import requests  # noqa: E402
+
+try:                       # trust the OS certificate store (e.g. antivirus HTTPS scanning re-signs traffic);
+    import truststore      # certificates are still verified, just against the same roots the browser uses
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
 
 from fireline import keys  # noqa: E402
 from fireline.geo import bounds, load_area, save_area  # noqa: E402
@@ -248,23 +255,69 @@ def rank_boxes(bbox=FIRMS_BBOX, top=5, firms_csv=None):
     return picked, dict(search_area=[W0, S0, E0, N0], detections=int(len(df)), fire_cell_days=int(len(cd)))
 
 
-def pick_box(area, choice=0):
-    """choice 0: list the top 5 boxes (moves nothing). choice N: move the study area to box N."""
+def _firms():
+    import pandas as pd
+    df = pd.read_csv(OUT / "firms_viirs.csv")
+    return df[df["confidence"].astype(str).str.lower().str[0].isin(["n", "h"])]
+
+
+def box_stats(lat, lon, df, bbox=FIRMS_BBOX):
+    """Exact numbers for one 6.4 km box on its own 64 x 64 grid: the same cells and the same burnable test
+    (WorldCover class per 100 m cell) the ignition model uses. Model-ready = the thresholds in model.train."""
+    import numpy as np
+    from fireline.geo import latlon_to_cell
+    from fireline.opendata import _resample
+    box = dict(center_lat=lat, center_lon=lon)
+    w, s, e, n = bounds(box)
+    cls = _resample(sorted(OUT.glob("*WorldCover*Map.tif"))[0], box, "mode", dtype="uint8")
+    burn = np.isin(cls, BURNABLE_WC)
+    sub = df[(df.latitude >= s) & (df.latitude < n) & (df.longitude >= w) & (df.longitude < e)]
+    rc = [latlon_to_cell(box, la, lo) for la, lo in zip(sub.latitude, sub.longitude)]
+    sub = sub.assign(r=[x[0] for x in rc], c=[x[1] for x in rc])
+    sub = sub[[bool(burn[r, c]) for r, c in zip(sub.r, sub.c)]].drop_duplicates(["acq_date", "r", "c"])
+    yr = sub.acq_date.str[:4].astype(int)
+    test = int(df.acq_date.str[:4].astype(int).max())            # last fire season = the model's test year
+    W0, S0, E0, N0 = map(float, bbox.split(","))
+    t = _tile_limits()
+    x = dict(center_lat=round(lat, 5), center_lon=round(lon, 5), fire_cell_days=int(len(sub)),
+             train=int((yr <= test - 2).sum()), calib=int((yr == test - 1).sum()), test=int((yr == test).sum()),
+             test_year=test, fire_days=int(sub.acq_date.nunique()),
+             burnable_pct=round(100 * float(burn.mean())), built_pct=round(100 * float((cls == 50).mean())),
+             water_pct=round(100 * float((cls == 80).mean())),
+             in_dem_tile=bool(t and t[0] <= w and e <= t[2] and t[1] <= s and n <= t[3]),
+             in_firms_area=bool(W0 <= w and e <= E0 and S0 <= s and n <= N0))
+    x["model_ready"] = bool(x["fire_cell_days"] >= 30 and x["test"] >= 5 and x["calib"] >= 3 and x["train"] >= 10)
+    x["map"] = f"https://www.openstreetmap.org/?mlat={x['center_lat']}&mlon={x['center_lon']}#map=13/{x['center_lat']}/{x['center_lon']}"
+    return x
+
+
+def pick_box(area, choice="", extra=()):
+    """choice "": list the top 5 boxes + any extra (name, lat, lon) boxes (moves nothing).
+    choice "2" / "A" / ...: move the study area to that box from the last list."""
     if not (OUT / "firms_viirs.csv").exists():
         print("pick-box: no FIRMS file yet (run: python scripts/fetch_firms.py --season)"); return
-    if choice == 0:
+    if not choice:
+        import pandas as pd
+        df = _firms()
         top, info = rank_boxes()
-        CANDIDATES.write_text(json.dumps(dict(info, boxes=top), indent=2), encoding="utf-8")
-        print(f"Search area W,S,E,N {info['search_area']}: {info['detections']} detections on burnable land, "
-              f"{info['fire_cell_days']} fire cell-days (100 m). Current box: {area['center_lat']}, {area['center_lon']}")
-        for x in top:
-            print(f"#{x['rank']}  centre {x['center_lat']}, {x['center_lon']}  fire cell-days {x['fire_cell_days']}  "
-                  f"fire days {x['fire_days']}  years {x['fire_years']}  burnable {x['burnable_pct']}%  "
-                  f"cropland {x['cropland_pct']}%  built-up {x['built_pct']}%\n     {x['map']}")
-        print("Choose one with:  python scripts/fetch_open_data.py --pick-box N")
+        rows = sorted((box_stats(x["center_lat"], x["center_lon"], df) for x in top), key=lambda x: -x["fire_cell_days"])
+        rows = [dict(box=str(i), **x) for i, x in enumerate(rows, 1)]
+        rows += [dict(box=name, **box_stats(lat, lon, df)) for name, lat, lon in extra]
+        rows.append(dict(box="current", **box_stats(area["center_lat"], area["center_lon"], df)))
+        CANDIDATES.write_text(json.dumps(dict(info, boxes=rows), indent=2), encoding="utf-8")
+        t = rows[0]["test_year"]
+        tab = pd.DataFrame(rows).rename(columns={"train": f"<= {t - 2}", "calib": str(t - 1), "test": f"{t} (test)"})
+        cols = ["box", "center_lat", "center_lon", "fire_cell_days", f"<= {t - 2}", str(t - 1), f"{t} (test)",
+                "fire_days", "burnable_pct", "built_pct", "water_pct", "in_dem_tile", "in_firms_area", "model_ready"]
+        print(f"FIRMS (confidence n/h, Jan-May) in search area W,S,E,N {info['search_area']}. "
+              "Fire cell-days = distinct (day, 100 m burnable cell) inside the box.")
+        print(tab[cols].to_string(index=False))
+        for r in rows:
+            print(f"  {r['box']}: {r['map']}")
+        print("Choose one with:  python scripts/fetch_open_data.py --pick-box <box>")
         return
     boxes = json.loads(CANDIDATES.read_text(encoding="utf-8"))["boxes"]
-    x = boxes[choice - 1]
+    x = next(b for b in boxes if b["box"].lower() == str(choice).lower())
     moved_km = math.hypot((x["center_lat"] - area["center_lat"]) * 111.32,
                           (x["center_lon"] - area["center_lon"]) * 111.32 * math.cos(math.radians(x["center_lat"])))
     if moved_km > 3:                       # OSM / weather / box DEM belong to the old box: set aside, never delete
@@ -282,7 +335,7 @@ def pick_box(area, choice=0):
         (old / "sources.json").write_text(json.dumps(kept, indent=2), encoding="utf-8")
         (OUT / "sources.json").write_text(json.dumps(src_note, indent=2), encoding="utf-8")
     area.update(center_lat=x["center_lat"], center_lon=x["center_lon"],
-                name=f"FIRMS box #{choice}: {x['fire_cell_days']} fire cell-days, {x['burnable_pct']}% burnable")
+                name=f"FIRMS box {x['box']}: {x['fire_cell_days']} fire cell-days, {x['burnable_pct']}% burnable")
     save_area(area)
     print(f"pick-box: study area moved {moved_km:.1f} km to {x['center_lat']}, {x['center_lon']}. "
           "Next: python scripts/fetch_open_data.py   (OSM + weather for the new box), then python run_all.py")
@@ -291,14 +344,21 @@ def pick_box(area, choice=0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=["dem", "worldcover", "weather", "osm", "firms"])
-    ap.add_argument("--pick-box", nargs="?", const=0, type=int, metavar="N",
-                    help="no N: list the top 5 boxes; N: move the study area to box N")
+    ap.add_argument("--pick-box", nargs="?", const="", metavar="BOX",
+                    help="no BOX: list the top 5 boxes (+ --score-box ones); BOX (1-5, A, ...): move there")
+    ap.add_argument("--score-box", nargs="+", default=[], metavar="NAME=LAT,LON",
+                    help="extra 6.4 km boxes to score in the list, e.g. A=11.45,76.60")
     a = ap.parse_args()
     os.chdir(ROOT)                                       # all data paths are relative to the project folder
     OUT.mkdir(parents=True, exist_ok=True)
     area = load_area()
     if a.pick_box is not None:
-        return pick_box(area, a.pick_box)
+        extra = []
+        for i, sb in enumerate(a.score_box):
+            name, _, ll = sb.rpartition("=")
+            la, lo = map(float, ll.split(","))
+            extra.append((name or chr(65 + i), la, lo))
+        return pick_box(area, a.pick_box, extra)
     print(f"Study area: {area['name']} centre {area['center_lat']}, {area['center_lon']}")
     print("Keys:", keys.status())
     jobs = dict(dem=fetch_dem, worldcover=fetch_worldcover, weather=fetch_weather, osm=fetch_osm, firms=fetch_firms)

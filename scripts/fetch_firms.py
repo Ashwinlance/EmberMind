@@ -29,12 +29,18 @@ sys.path.insert(0, str(ROOT))
 import pandas as pd  # noqa: E402
 import requests  # noqa: E402
 
+try:                       # trust the OS certificate store (e.g. antivirus HTTPS scanning re-signs traffic);
+    import truststore      # certificates are still verified, just against the same roots the browser uses
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
+
 from fireline import keys  # noqa: E402
 
 API = "https://firms.modaps.eosdis.nasa.gov/api"
 SOURCES = ["VIIRS_SNPP_SP", "VIIRS_NOAA20_SP", "VIIRS_NOAA21_SP",      # archive (standard processing)
            "VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT"]   # recent (near real time)
-DAYS_PER_CALL = 10          # FIRMS area API allows 1-10 days per call
+DAYS_PER_CALL = 5           # FIRMS area API allows 1-5 days per call (was 10 until 2026)
 PAUSE_S = 0.4               # stay well under the per-key rate limit
 OUT = ROOT / "data" / "raw" / "open"
 

@@ -9,13 +9,12 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from scipy.ndimage import label as cc_label
-
 from fireline.agents import default_roster
 from fireline.belief import FogWorld
 from fireline.disrupt import Disruption, apply as disrupt_apply, run_comparison
 from fireline.grid import VEG_NAMES, synthetic_nilgiris
-from fireline.render import base_rgb, frame_rgb, snapshot
+from fireline.render import base_rgb, fire_labels, frame_rgb, snapshot
+from fireline.render3d import terrain_figure, view_3d
 from fireline.sim import BURNED, BURNING, SUPPRESSED
 from fireline.strategy import Robust
 from fireline.world import SCENARIOS, World, scenario_for
@@ -45,6 +44,11 @@ def load_risk(_g):
 
 
 grid, grid_src = load_grid()
+
+
+@st.cache_resource
+def terrain_3d(_g):
+    return terrain_figure(_g)      # mesh built once per grid; each step only recolours it
 risk, prob_pack = load_risk(grid)
 BASE = base_rgb(grid)
 UNIT_SYM = {"engine": "square", "crew": "triangle-up", "drone": "x"}
@@ -122,20 +126,6 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=No
                       margin=dict(l=0, r=0, t=40, b=0), height=470, showlegend=False,
                       xaxis=dict(visible=False), yaxis=dict(visible=False))
     return fig
-
-
-def fire_labels(fire, ignition):
-    """Name each burning fire: B = the one grown from the second ignition, A = the first fire."""
-    burnt = np.isin(fire, (BURNING, BURNED, SUPPRESSED))
-    lab, n = cc_label(burnt, structure=np.ones((3, 3), int))
-    kb = lab[tuple(ignition)] if ignition else 0
-    out = []
-    for k in range(1, n + 1):
-        cells = np.argwhere((lab == k) & (fire == BURNING))
-        if len(cells):
-            r_, c_ = cells.mean(0)
-            out.append((float(r_), float(c_), "B (new)" if k == kb else "A"))
-    return out
 
 
 tabs = st.tabs(["Simulation", "Command", "⚡ Wind shift (12th hour)", "Fog of war", "Results", "Model", "Data",
@@ -318,6 +308,9 @@ with TAB_WS:
     o1, o2 = st.columns([3, 1])
     overlay = o1.radio("Overlay", ["newly at risk after the shift", "revised risk map", "none"], horizontal=True)
     show_base = o2.toggle("Also show baseline", value=False)
+    v1, v2 = st.columns([1, 2])
+    view = v1.radio("View", ["2D", "3D"], horizontal=True, key="ws_view")
+    exag = v2.slider("3D height exaggeration", 1.0, 4.0, 2.5, 0.5, key="ws_exag") if view == "3D" else 2.5
     # newly-at-risk drawn as a light tint so it does not look like burning cells
     lay = 0.45 * res["newly"] if overlay.startswith("newly") else res["risk_after"] if overlay.startswith("revised") else None
     n = max(len(R[k]["frames"]) for k in R)
@@ -330,8 +323,14 @@ with TAB_WS:
     star = [("new fire", [ev["ignition"]], "star", "#ffe600")] if ev["ignition"] else None
     for col, k in zip(st.columns(len(names)), names):
         fr = R[k]["frames"][min(j, len(R[k]["frames"]) - 1)]
-        col.plotly_chart(map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr["fire"], ev["ignition"])),
-                         width="stretch", key=f"ws{k}{j}{at}")
+        if view == "3D":
+            wx = fr["weather"]
+            col.plotly_chart(view_3d(terrain_3d(grid), grid, fr, lay, ev["ignition"], exaggeration=exag,
+                                     title=f"{titles[k]} · +{j * 10} min · wind {wx['wind_speed']:.0f} m/s from "
+                                           f"{wx['wind_from']:.0f}°"), width="stretch", key=f"ws3d{k}")
+        else:
+            col.plotly_chart(map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr["fire"], ev["ignition"])),
+                             width="stretch", key=f"ws{k}{j}{at}")
         col.metric("Additional burned since the disruption (ha)", fr["burned"] - res["burned0"])
         if k == "adapted":
             for s_, txt in fr["decisions"][-4:]:

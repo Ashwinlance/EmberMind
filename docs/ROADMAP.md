@@ -1,18 +1,21 @@
 # Roadmap (do in this order; plan first, build only when Lance says "build")
 
-Order agreed 20 Dec 2026: 1 → 5 → 4 → 6, then 2 and 3 only if time is left.
+Order agreed 20 Dec 2026: 1 → 5 (task 4 folded in) → 7 → 6. Tasks 2 and 3 are skipped (Lance, 20 Dec).
+Task 7 approved: build order 3D core in Wind shift → video (real-map run) → KPI header + palette →
+Play/cameras/3D in other tabs → remaining layers. Hard stop for task 7 at hour 20 (≈ 11:35 IST).
 
 | # | Task | Spec | Est. | Done |
 |---|---|---|---|---|
 | 1 | 12th-hour **Wind Shift** disruption + original-vs-adapted comparison | `specs/01_wind_shift_12th_hour.md` | 4 h | ☑ 20 Dec (`disrupt.py`, Wind shift tab, `reports/wind_shift.md`, 14 tests) |
 | 5 | Load real data (FIRMS → `--pick-box` → rebuild); organisers' data when released | `DATASETS.md` | 1 h | ☐ |
-| 4 | `run_all.py`: add wind-shift report, relay report, sample comms run | below | 20 min | ☐ |
+| 4 | `run_all.py`: add wind-shift report, relay report, sample comms run (built with task 5) | below | 20 min | ☐ |
+| 7 | **Graphics**: 3D terrain view, 2D polish, backup video (approved, after task 5) | `specs/07_graphics.md` | 5 h | ☐ |
 | 6 | Freeze: Wi-Fi-off UI test, docs (methodology, limitations), package, rehearse demo | `DEMO.md` | 2 h | ☐ |
-| 2 | **Data setup tab**: enter keys once → automatic FIRMS + rebuild (only if time) | `specs/02_data_setup_automation.md` | 1 h | ☐ |
-| 3 | **Comms tab** in UI (feed, dead-zone map, downloads) (only if time) | `specs/03_comms_ui.md` | 45 min | ☐ |
+| 2 | ~~Data setup tab~~: skipped (keys.env + scripts instead) | `specs/02_data_setup_automation.md` | 1 h | skipped |
+| 3 | ~~Comms tab in UI~~: skipped (reports/comms.md + comms_demo/ instead) | `specs/03_comms_ui.md` | 45 min | skipped |
 
 Hard rules: tests green after every task · commit after every task · cut tasks 2 and 3 first ·
-task 6 is never cut.
+task 7 past hour 20 (≈ 11:35 IST): skip its later steps (see spec) · task 6 starts by ≈ 13:00 IST and is never cut.
 
 ## Task 4 details: run_all.py
 Add, after the fog-of-war block:

@@ -7,3 +7,4 @@ plotly>=5.20
 pytest>=8
 rasterio>=1.3
 requests>=2.31
+truststore>=0.9      # download scripts only: use the OS certificate store

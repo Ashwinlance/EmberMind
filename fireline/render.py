@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+from scipy.ndimage import label as cc_label
 
 from .grid import GRASS, NONE, PLANT, SCRUB, SHOLA
 from .sim import BREAK, BURNED, BURNING, SUPPRESSED
@@ -32,6 +33,7 @@ def base_rgb(grid):
 
 def snapshot(world, extra=None):
     s = dict(step=world.state.step, fire=world.state.fire.copy(), burned=world.burned_ha(),
+             heat=world.state.heat.astype(np.float16),      # water still needed per burning cell = intensity
              units=[dict(id=u.id, kind=u.kind, pos=u.pos, load=round(u.load, 1), cap=u.p["capacity"],
                          cooldown=u.cooldown, task=(u.task or {}).get("type", "idle"),
                          failed=bool(getattr(u, "failed", False)),
@@ -45,6 +47,20 @@ def snapshot(world, extra=None):
     if extra:
         s.update(extra)
     return s
+
+
+def fire_labels(fire, ignition=None):
+    """(row, col, name) for each burning fire: B = the one grown from the second ignition, A = the first."""
+    burnt = np.isin(fire, (BURNING, BURNED, SUPPRESSED))
+    lab, n = cc_label(burnt, structure=np.ones((3, 3), int))
+    kb = lab[tuple(ignition)] if ignition else 0
+    out = []
+    for k in range(1, n + 1):
+        cells = np.argwhere((lab == k) & (fire == BURNING))
+        if len(cells):
+            r_, c_ = cells.mean(0)
+            out.append((float(r_), float(c_), "B (new)" if k == kb else "A"))
+    return out
 
 
 def frame_rgb(base, fire, layer=None, layer_alpha=0.55):
