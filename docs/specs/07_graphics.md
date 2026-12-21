@@ -71,7 +71,7 @@ SIMULATION banner on every page; terrain/vegetation REAL or ASSUMED from the dat
 play frames 30 min, toggles in 3 tabs 30 min, tests 15 min) · 2D polish ≈ 1.5 h · video ≈ 45 min
 (of which ~10 min is unattended rendering) · screenshots + fixes 15 min.
 
-## Build order (most demo value first) and what to skip past hour 20 (≈ 11:35 IST)
+## Build order (most demo value first)
 1. 3D core: surface, fire-state layer, units, failed ✕, ★, A/B, wind cone, step slider, toggle in the
    **Wind shift** tab.
 2. Backup video (built on 1).
@@ -79,11 +79,8 @@ play frames 30 min, toggles in 3 tabs 30 min, tests 15 min) · 2D polish ≈ 1.5
 4. Play (client-side frames), camera presets, toggle in Simulation and Command.
 5. Other colour layers, trails, fire-front outlines, intensity brightness in 2D, chart restyling, Results bars.
 
-**If the clock passes hour 20:** finish the step in progress, then skip everything left in 4–5
-(follow-fire camera, trails, radio-coverage layer, 3D in Simulation/Command, chart restyling, outlines). If the
-video isn't done, screen-record the app instead. Task 6 (freeze) starts by ~13:00 IST whatever happens.
-Consequence: tasks 2 (Data setup tab) and 3 (Comms tab) will not be built; the radio-coverage layer covers
-part of task 3's dead-zone map.
+No deadline: all five steps are built (Lance, 21 Dec). Tasks 2 (Data setup tab) and 3 (Comms tab) stay
+skipped; the radio-coverage layer covers part of task 3's dead-zone map.
 
 ## Tests
 - **pytest (`tests/test_render.py`, offline):** palette covers every cell state and unit kind; 3D figure

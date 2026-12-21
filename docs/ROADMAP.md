@@ -1,8 +1,8 @@
 # Roadmap (do in this order; plan first, build only when Lance says "build")
 
-Order agreed 20 Dec 2026: 1 → 5 (task 4 folded in) → 7 → 6. Tasks 2 and 3 are skipped (Lance, 20 Dec).
+Order agreed 20 Dec 2026: 1 → 5 (task 4 folded in) → 7 → 6. No deadline pressure since 21 Dec: the hour-20 hard stop and 13:00 freeze are dropped (Lance). Tasks 2 and 3 are skipped (Lance, 20 Dec).
 Task 7 approved: build order 3D core in Wind shift → video (real-map run) → KPI header + palette →
-Play/cameras/3D in other tabs → remaining layers. Hard stop for task 7 at hour 20 (≈ 11:35 IST).
+Play/cameras/3D in other tabs → remaining layers.
 
 | # | Task | Spec | Est. | Done |
 |---|---|---|---|---|
@@ -10,12 +10,11 @@ Play/cameras/3D in other tabs → remaining layers. Hard stop for task 7 at hour
 | 5 | Load real data (FIRMS → `--pick-box` → rebuild); organisers' data when released | `DATASETS.md` | 1 h | ☐ |
 | 4 | `run_all.py`: add wind-shift report, relay report, sample comms run (built with task 5) | below | 20 min | ☐ |
 | 7 | **Graphics**: 3D terrain view, 2D polish, backup video (approved, after task 5) | `specs/07_graphics.md` | 5 h | ☐ |
-| 6 | Freeze: Wi-Fi-off UI test, docs (methodology, limitations), package, rehearse demo | `DEMO.md` | 2 h | ☐ |
+| 6 | Final pass: Wi-Fi-off UI test, docs (methodology, limitations), package, rehearse demo | `DEMO.md` | 2 h | ☐ |
 | 2 | ~~Data setup tab~~: skipped (keys.env + scripts instead) | `specs/02_data_setup_automation.md` | 1 h | skipped |
 | 3 | ~~Comms tab in UI~~: skipped (reports/comms.md + comms_demo/ instead) | `specs/03_comms_ui.md` | 45 min | skipped |
 
-Hard rules: tests green after every task · commit after every task · cut tasks 2 and 3 first ·
-task 7 past hour 20 (≈ 11:35 IST): skip its later steps (see spec) · task 6 starts by ≈ 13:00 IST and is never cut.
+Hard rules: tests green after every task · commit after every task.
 
 ## Task 4 details: run_all.py
 Add, after the fog-of-war block:
