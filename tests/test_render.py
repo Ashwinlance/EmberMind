@@ -18,8 +18,20 @@ def test_3d_view_recolours_without_rebuilding_terrain():
     base = terrain_figure(G)
     fig = view_3d(base, G, snapshot(w))
     assert np.array_equal(np.asarray(fig.data[0].z), np.asarray(base.data[0].z))     # same mesh
-    assert not np.array_equal(np.asarray(fig.data[0].surfacecolor), np.asarray(base.data[0].surfacecolor))
+    assert np.array_equal(np.asarray(fig.data[0].i), np.asarray(base.data[0].i))
+    assert not np.array_equal(np.asarray(fig.data[0].intensity), np.asarray(base.data[0].intensity))
     assert "http" not in fig.to_json()                                               # offline
+
+
+def test_3d_colours_are_per_cell_so_neighbours_never_blend():
+    base = terrain_figure(G)
+    m = base.data[0]
+    assert m.type == "mesh3d" and m.intensitymode == "cell"
+    code = cell_codes(G, np.zeros_like(G.veg))
+    inten = np.asarray(m.intensity)
+    assert len(inten) == 2 * code.size == len(m.i)                                   # 2 triangles per cell
+    assert np.array_equal(inten[:code.size], code.ravel() + 0.5)                     # exact code, no mixing
+    assert np.array_equal(inten[code.size:], code.ravel() + 0.5)
 
 
 def test_burning_intensity_bins_ordered():

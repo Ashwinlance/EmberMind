@@ -1,8 +1,10 @@
 """3D terrain view (Plotly, offline: Streamlit ships plotly.js, no map tiles, no CDN).
 
-The terrain mesh is built ONCE per grid (`terrain_figure`). A time step only changes the surface colours
+The terrain mesh is built ONCE per grid (`terrain_figure`). A time step only changes the cell colours
 (one small integer code per cell) and the markers (`view_3d`), so the step slider and Play never rebuild
 the 64 x 64 geometry. Height exaggeration is a scene aspect ratio, not a change to the data.
+The mesh is a Mesh3d with one colour per CELL (2 triangles per cell, intensitymode="cell"): a Surface
+blends colours between vertices, which drew purple/orange fringes between e.g. water and built-up cells.
 Axes: x = column (east), y = 63 - row (north is up), z = metres.
 """
 from __future__ import annotations
@@ -61,18 +63,31 @@ def _xy(r, c):
     return float(c), float(H - 1 - r)
 
 
-def terrain_figure(grid, height=560):
-    """The mesh, built once per grid. Colours and markers are added by view_3d."""
+def face_values(code):
+    """Mesh3d intensity: the cell code for both triangles of each cell (+0.5 = middle of its colour band)."""
+    c = np.asarray(code, float).ravel() + 0.5
+    return np.concatenate([c, c])
+
+
+def terrain_figure(grid, height=460):
+    """The mesh, built once per grid: vertices at cell corners (65 x 65, corner height = mean of the
+    touching cells), 2 triangles per cell. Colours and markers are added by view_3d."""
     z = np.asarray(grid.elevation, float)
-    rr, cc = np.mgrid[0:H, 0:W]
-    surf = go.Surface(x=np.arange(W), y=(H - 1) - np.arange(H), z=z,
-                      surfacecolor=cell_codes(grid, np.zeros_like(grid.veg)) + 0.5,
-                      colorscale=SCALE, cmin=0, cmax=N_CODES, showscale=False,
-                      customdata=np.dstack([rr, cc]),
-                      hovertemplate="row %{customdata[0]}, col %{customdata[1]}<br>%{z:.0f} m<extra></extra>",
-                      lighting=dict(ambient=0.55, diffuse=0.75, roughness=0.9, specular=0.05, fresnel=0.1),
-                      lightposition=dict(x=-1e5, y=1e5, z=1e5), name="terrain")
-    fig = go.Figure(surf)
+    zp = np.pad(z, 1, mode="edge")
+    zc = (zp[:-1, :-1] + zp[1:, :-1] + zp[:-1, 1:] + zp[1:, 1:]) / 4
+    R, C = np.mgrid[0:H + 1, 0:W + 1]
+    r, c = (a.ravel() for a in np.mgrid[0:H, 0:W])
+    v00 = r * (W + 1) + c
+    v01, v10 = v00 + 1, v00 + W + 1
+    hover = [f"row {min(a, H - 1)}, col {min(b, W - 1)}" for a, b in zip(R.ravel(), C.ravel())]
+    mesh = go.Mesh3d(x=(C - 0.5).ravel(), y=(H - 0.5 - R).ravel(), z=zc.ravel(),
+                     i=np.concatenate([v00, v00]), j=np.concatenate([v10, v10 + 1]), k=np.concatenate([v10 + 1, v01]),
+                     intensity=face_values(cell_codes(grid, np.zeros_like(grid.veg))), intensitymode="cell",
+                     colorscale=SCALE, cmin=0, cmax=N_CODES, showscale=False, text=hover,
+                     hovertemplate="%{text}<br>%{z:.0f} m<extra></extra>",
+                     lighting=dict(ambient=0.5, diffuse=0.85, roughness=0.9, specular=0.05, fresnel=0.1),
+                     lightposition=dict(x=-1e5, y=1e5, z=1e5), name="terrain")
+    fig = go.Figure(mesh)
     ax = dict(visible=False, showbackground=False)
     fig.update_layout(height=height, margin=dict(l=0, r=0, t=36, b=0), showlegend=False,
                       uirevision="terrain",                          # keep the user's camera between updates
@@ -81,7 +96,7 @@ def terrain_figure(grid, height=560):
     return fig
 
 
-CAMERAS = {"oblique": dict(eye=dict(x=1.15, y=-1.35, z=0.85), up=dict(x=0, y=0, z=1)),
+CAMERAS = {"oblique": dict(eye=dict(x=0.95, y=-1.1, z=0.7), up=dict(x=0, y=0, z=1)),
            "top": dict(eye=dict(x=0, y=0, z=2.1), up=dict(x=0, y=1, z=0))}
 
 
@@ -97,7 +112,7 @@ def view_3d(base, grid, fr, layer=None, ignition=None, title="", exaggeration=2.
     z = np.asarray(grid.elevation, float)
     zmin, zmax = float(z.min()), float(z.max())
     rng = max(zmax - zmin, 1.0)
-    fig.data[0].surfacecolor = cell_codes(grid, fr["fire"], fr.get("heat"), layer) + 0.5
+    fig.data[0].intensity = face_values(cell_codes(grid, fr["fire"], fr.get("heat"), layer))
     fig.update_layout(scene_aspectratio=dict(x=1, y=1, z=rng / (W * 100.0) * exaggeration),
                       title=dict(text=title, x=0.01, font=dict(size=14)))
 
@@ -142,11 +157,11 @@ def view_3d(base, grid, fr, layer=None, ignition=None, title="", exaggeration=2.
     if wx:
         u, v = wind_vector(wx["wind_from"], wx["wind_speed"])
         cx, cy = W - 7.0, H - 7.0
-        fig.add_trace(go.Cone(x=[cx], y=[cy], z=[zmax + 0.25 * rng], u=[u], v=[v], w=[0], anchor="center",
-                              sizemode="absolute", sizeref=0.45, showscale=False,
+        fig.add_trace(go.Cone(x=[cx], y=[cy], z=[zmax + 0.12 * rng], u=[u], v=[v], w=[0], anchor="center",
+                              sizemode="raw", sizeref=1.0, showscale=False,
                               colorscale=[[0, "#4fc3f7"], [1, "#4fc3f7"]], name="wind",
                               hovertemplate=f"wind {wx['wind_speed']:.0f} m/s from {wx['wind_from']:.0f}°<extra></extra>"))
-        fig.add_trace(go.Scatter3d(x=[cx], y=[cy - 4], z=[zmax + 0.25 * rng], mode="text",
+        fig.add_trace(go.Scatter3d(x=[cx], y=[cy - 4], z=[zmax + 0.12 * rng], mode="text",
                                    text=[f"wind {wx['wind_speed']:.0f} m/s"], textfont=dict(color="#4fc3f7", size=11),
                                    hoverinfo="skip", name="wind label"))
     return fig

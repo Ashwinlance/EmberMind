@@ -251,8 +251,11 @@ with TAB_CMD:
                      hide_index=True, height=260)
 
 # ---------------- Wind shift (12th-hour challenge) ----------------
+_lb = scenario_for(grid, "long_burn").get("roster", {})
+_ne, _nc = _lb.get("n_engines", 2), _lb.get("n_crews", 2)
 WS_CASES = {"steady: disrupt at hour 2 (fire 1 still burning)": ("steady", 12),
-            "long_burn: disrupt at hour 12 (remote fire, 2 engines + 2 crews)": ("long_burn", 72),
+            f"long_burn: disrupt at hour 12 (remote fire, {_ne} engine{'s' * (_ne != 1)} + "
+            f"{_nc} crew{'s' * (_nc != 1)})": ("long_burn", 72),
             "sidebar scenario": (None, 12)}
 
 
