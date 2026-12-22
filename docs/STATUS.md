@@ -1,39 +1,56 @@
-# Status (updated 20 Dec 2026, ~04:45 IST, hour ~13 of 24)
+# Status (updated 22 Dec 2026)
 
-## Built and tested (35 tests passing)
-| Feature | Files | Evidence |
+Study area: **box A, Pykara–Pine Forest–Kadasholai** (centre 11.455 N, 76.655 E; 237 FIRMS fire cell-days,
+95% burnable). Grid `processed_open_data`, hash `702cd385b21f8d36`. All numbers below are **SIMULATED** on
+this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are kept in `reports/synthetic/`.
+
+## Built and tested (58 tests passing)
+| Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |
 | Units: engines, crews, drone; terrain-cost Dijkstra; water/shift capacity; refill/rest cooldown; retreat; no double-booking | `agents.py` | constraint tests |
-| Baseline (nearest fire) vs Optimised (3 h look-ahead, spread-tree value, Hungarian, reasons) | `strategy.py` | synthetic grid: −23% to −52% burned area over 10 seeds |
-| Robust planner: 12 futures, confidence routing AUTO/FLAG/HOLD, HOLD → drone verification | `strategy.py::Robust` | under fog −4 to −9% burned vs Optimised; worse with perfect info (report honestly) |
+| Baseline (nearest fire) vs Optimised (3 h look-ahead, spread-tree value, Hungarian, reasons) | `strategy.py` | burned area −57% steady, −39% wind_shift, −27% long_burn, −17% strong; 10/10 seeds each. Ties in real_day and upslope (both contained in 20–40 min) |
+| Robust planner: 12 futures, confidence routing AUTO/FLAG/HOLD, HOLD → drone verification | `strategy.py::Robust` | synthetic grid only: under fog −4 to −9% burned vs Optimised, worse with perfect info; not re-measured on box A |
 | Commander tab: approve/reject held firebreaks, expiry, audit log | `app.py`, `world.py` | test_commander_approval_flow |
-| Fog of war: hidden truth, 30 particles, viewshed towers, active drone (goes where particles disagree) | `belief.py` | ~3× better parameter estimates after 1 h vs patrol drone |
-| Comms: before/during/after, chain of command, escalations, SITREP, after-action report, radio dead zones (line of sight), drone relay, CAP 1.2 XML (status Exercise) | `comms.py` | relay: mean delay 27 → 2 min; offline 760 → 270 unit-min; 4 tests |
-| Data: cleaning pipeline with quality report; open-data builder (DEM, WorldCover, OSM, Open-Meteo, FIRMS); keys.env; real-fire-day scenario | `preprocess.py`, `opendata.py`, `keys.py`, `scripts/` | tested on real WorldCover + OSM; fake weather/FIRMS end-to-end |
-| ML: ignition probability, time split, baselines, calibration, safe fallback if too few fires | `model.py` | works; real-fire training pending FIRMS |
-| Evaluation: multi-seed comparison, ablation, replay by run id | `evaluate.py` | reports/ |
-| **12th-hour Wind Shift**: disrupt the live run (wind reversal ×1.8, unit failure, second fire), no restart; predictive reassessment, pull-backs, auto mode, immediate re-plan (~12 ms); original vs adapted vs baseline from identical forks; ablation | `disrupt.py`, Wind shift tab, ⚡ Disrupt now (Command) | 14 tests; hour 12 (`long_burn`): adapted −26% additional burned vs original, 9/10 seeds; hour 2 (`steady`): tie (+2%, 4/10). `reports/wind_shift.md` |
+| Fog of war: hidden truth, 30 particles, viewshed towers, active drone (goes where particles disagree) | `belief.py` | filter learns: spread error 0.4 → 0.02–0.08 after 1 h. Active drone is **not** better than a patrol drone here (684 vs 677 ha) |
+| Comms: chain of command, escalations, SITREP, after-action report, radio dead zones (line of sight), drone relay, CAP 1.2 XML (status Exercise) | `comms.py` | relay: mean delay 25.6 → 2.0 min; offline 822 → 298 unit-min; radio covers 57% of the grid |
+| Data: cleaning pipeline + quality report; open-data builder (DEM, WorldCover, OSM, Open-Meteo, FIRMS); keys.env; per-grid scenario tuning | `preprocess.py`, `opendata.py`, `keys.py`, `scripts/` | box A built from 5 real datasets; `scripts/tune_scenarios.py` → `configs/real_scenarios.json` |
+| ML: ignition probability, time split, baselines, calibration | `model.py` | trained on 232 real fire cell-days; 2026 test (36 positives): ROC-AUC trees 0.870, logistic 0.856, rule index 0.634 |
+| Evaluation: multi-seed comparison, ablation, replay by run id | `evaluate.py` | `reports/` |
+| **12th-hour Wind Shift**: disrupt the live run (wind reversal ×1.8, unit failure, second fire), no restart; reassessment, pull-backs, auto mode, immediate re-plan (43–65 ms); original vs adapted vs baseline from identical forks; ablation | `disrupt.py`, Wind shift tab, ⚡ Disrupt now (Command) | hour 2 (`steady`): adapted −10% vs original, 8/10 seeds (loses 1, 2); hour 12 (`long_burn`): tie, −0%, 6/10 (loses 1, 4, 8, 9). `reports/wind_shift.md` |
 | Multi-fire triage: fires = connected burnt areas; every dangerous fire gets its best-placed unit | `strategy.py` | test; ablation in wind_shift.md |
 | Weather-aware rule risk index (windward slopes × fire-danger factor) | `grid.py` | test |
+| **Graphics**: 3D terrain (per-cell colours, units, trails, fires A/B, wind cone), camera presets, in-browser Play, colour layers (risk, predicted arrival, radio dead zones, newly at risk), one palette for 2D/3D/legend/video, light/dark templates, KPI header, fire-front outline, Results bars | `render.py`, `render3d.py`, `app.py` | `tests/test_render.py` (13); animation < 3 MB |
+| Backup video: 39 s MP4 of the long_burn run on box A (orbit, hours 0–12, disruption, adapted response, end card) | `scripts/make_video.py` | `reports/video/long_burn_wind_shift.mp4` + `poster.png`; `tests/test_video.py` |
 
-## Not built yet (see ROADMAP.md, order 5 → 4 → 6, then 2 and 3)
-Real-data run · run_all update (wind-shift + relay reports; comparison.md changes because of triage) ·
-freeze · Data setup tab + FIRMS automation · Comms tab in UI.
+## Not built
+- Task 6 final pass: the Wi-Fi-off UI test, packaging and demo rehearsal.
+- Data setup tab and Comms tab (tasks 2 and 3): skipped. keys.env + scripts and `reports/comms.md` +
+  `reports/comms_demo/` cover them; the radio dead-zone layer shows part of the Comms tab's map.
+- The organisers' core data is still not released; the pipeline gives it priority when it arrives.
 
 ## Known issues / honest notes
-- Fog-of-war drone teleport: **fixed** (≤ 40 cells/step to its target and back to base; tested). Re-measured:
-  active drone still ~3× better parameter estimates after 1 h than patrol; burned area the same.
-- Wind shift at hour 2 is a tie: with a small fire under direct attack the new forecast barely matters and
-  triage costs a little (see ablation). The original planner sometimes "wins" by attacking where the
-  reversed fire is about to arrive; we report unit-minutes in the danger zone next to burned area.
+- **The real map changes the story.** With the same code on the synthetic grid, the wind-shift adaptation
+  won clearly at both times (hour 2 −20%, 9/10; hour 12 −49%, 9/10). On box A it wins less at hour 2
+  (−10%, 8/10) and ties at hour 12 (−0%, 6/10). Baseline vs optimised went the other way: the synthetic
+  grid had losing seeds (long_burn −4% with 5 losses, upslope −10% with 4); box A has none.
+- **Forecast-only beats the full adaptation.** In the ablation, "original + new forecast" burns the least
+  (1228 ha at hour 2, 1187 at hour 12, vs adapted 1271 and 1268). At hour 12 it also puts units in the
+  danger zone longer (113 vs 77 unit-min). Triage and pull-backs trade some burned area for safety.
+- **Adapted vs baseline at hour 12 is only −3%** (8/10, loses seeds 2 and 3): with 2 engines and 1 crew
+  against two big fires, no plan does much.
+- **Fog of war: the old "active drone ~3× better" claim does not hold on box A.** Both drones learn the
+  hidden parameters within an hour; the active drone is no better than patrol on burned area or error.
+- Ties in real_day and upslope: those fires are contained in 20–40 min by either planner.
+- Risk priority shows little effect in the ablation (143 vs 141 ha); look-ahead + re-planning do the work
+  (no look-ahead: 556 ha, worse than the baseline's 283).
+- The model's PR-AUC is tiny (0.0005–0.0007) because fires are rare (36 test positives in 579,387
+  cell-days) and FIRMS pixels (375 m) are larger than cells (100 m); importances are near zero.
 - Windows: run the UI with `python -m streamlit run app.py` (streamlit.exe is not on PATH here).
-- `reports/comparison.md` is from before the triage change: regenerate with `run_all.py` (task 4).
-- Ooty town box is urban (dense roads/buildings): fires get contained almost instantly. Use FIRMS `--pick-box`.
-- Risk priority shows little effect in the ablation; look-ahead + re-planning do the work.
-- ERA5 wind is smooth (max ~6 m/s at Ooty); scripted strong-wind scenarios cover gusts.
+- ERA5/Open-Meteo wind is smooth; scripted strong-wind scenarios cover gusts.
 - DEM is a surface model (includes canopy); fine for slope; listed as a limitation.
 - Fuel/unit parameters are assumed; calibrate if burned-area data becomes available.
 
 ## Datasets (see docs/DATASETS.md)
-DEM ✅ · WorldCover ✅ · OSM ✅ · Open-Meteo weather ✅ · FIRMS ❌ (key ready) · organisers' core data ⏳
+DEM ✅ · WorldCover ✅ · OSM ✅ · Open-Meteo weather ✅ · FIRMS ✅ (11,124 detections, 237 cell-days in box A) ·
+organisers' core data ⏳

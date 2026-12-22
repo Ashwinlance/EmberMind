@@ -1,4 +1,10 @@
-# Spec 7: Graphics (3D terrain view, 2D polish, backup video). PLAN, not built yet
+# Spec 7: Graphics (3D terrain view, 2D polish, backup video). BUILT 22 Dec 2026
+
+**As built, where it differs from the plan below:** the terrain is a `go.Mesh3d` with one colour per cell
+(`intensitymode="cell"`), not a `go.Surface`, because a surface blends colours between neighbouring cells and drew
+false fringes. Play is one figure with the runs side by side in their own 3D scenes; the frame stride is picked so
+runs × frames ≤ 160 (< 3 MB). Cameras: oblique, top, follow fire. The fire-front outline is 2D only. Trails are
+in 2D and 3D. The Results bars show best and worst seed as whiskers. Video: 39 s, long_burn on box A.
 
 Goal: make the 12th-hour story easy to see: the terrain, the fire turning with the wind, units re-assigning,
 fire B. Everything stays offline (Streamlit's bundled plotly.js, no map tiles, no CDN). Labels stay: the

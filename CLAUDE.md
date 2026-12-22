@@ -11,7 +11,7 @@ Solo hackathon project by Lance. Brief: `docs/BRIEF.md`. 12th-hour challenge: `d
 1. **Plan before building.** For any task bigger than a small fix: write the plan in a few lines, then
    wait for Lance to say "build". Do not start large changes on your own.
 2. **One task at a time, in `docs/ROADMAP.md` order.** Mark it done there when its acceptance checks pass.
-3. **Tests must stay green**: `python -m pytest -q` (35 tests today). Add tests for every new rule.
+3. **Tests must stay green**: `python -m pytest -q` (58 tests today). Add tests for every new rule.
 4. **Commit after each finished task** with a clear message. Never commit `data/`, `models/`,
    `reports/`, `keys.env`, `.cdsapirc` (already in `.gitignore`).
 5. **Never print, log or commit API keys.** Keys live only in `keys.env` (read via `fireline/keys.py`).
@@ -30,11 +30,14 @@ python -m streamlit run app.py   # UI (works offline; streamlit.exe is not on PA
 python -m pytest -q          # all tests
 python scripts/fetch_open_data.py        # one-off downloads (needs internet + keys.env for FIRMS)
 python scripts/fetch_firms.py --season   # FIRMS only (needs FIRMS_MAP_KEY)
+python scripts/tune_scenarios.py         # per-grid scenario overrides -> configs/real_scenarios.json
+python scripts/make_video.py             # backup demo video -> reports/video/ (≈5 min; kaleido + local Chrome)
 ```
 
 ## Included data
-`data/raw/open/` ships with 4 real datasets (DEM, WorldCover, OSM, Open-Meteo weather) + `sources.json`.
-They are gitignored (large): never commit them, never delete them. FIRMS is the only open dataset still missing.
+`data/raw/open/` holds 5 real datasets for box A (DEM, WorldCover, OSM, Open-Meteo weather, FIRMS) + `sources.json`.
+They are gitignored (large): never commit them, never delete them. Study area: `configs/study_area.json`
+(box A, Pykara–Pine Forest–Kadasholai, 11.455 N 76.655 E). The old box's files are in `data/raw/open/old_box_11.41_76.7/`.
 
 ## Data source priority (automatic, `fireline/pipeline.py::data_source`)
 1. `data/raw/core/*.csv` from the organisers (mandatory per brief; not released yet)
@@ -54,7 +57,8 @@ Every layer is recorded REAL/ASSUMED in `data/raw/open_core/open_manifest.json` 
 | Disruption | `disrupt.py` | `Disruption`, `apply(world, d)`, `fork()`, `StaleStrategy`, `run_comparison()`, `compare_wind_shift()` |
 | Loop | `world.py` | `World.tick()`, `.run(record)`, `.metrics()`, `.manifest()`, audit/pending/decide |
 | Lab | `evaluate.py` | `compare()`, `ablation()`, `replay()`, `run_one()` |
-| Window | `app.py`, `render.py` | Streamlit tabs: Simulation, Command (⚡ Disrupt now), Wind shift, Fog of war, Results, Model, Data, Replay |
+| Window | `app.py`, `render.py`, `render3d.py` | Streamlit tabs: Simulation, Command (⚡ Disrupt now), Wind shift, Fog of war, Results, Model, Data, Replay; 2D/3D, colour layers, `PALETTE`, `animate_3d()` |
+| Video | `scripts/make_video.py` | `storyboard()` → `render()` (kaleido PNGs → imageio MP4) |
 
 ## Conventions (easy bugs, keep them right)
 - Grid: row 0 = north, col 0 = west, cell = 100 m = 1 ha, step = 10 min. `nb(a, dr, dc)` gives `a[r+dr, c+dc]`.
@@ -69,5 +73,7 @@ Every layer is recorded REAL/ASSUMED in `data/raw/open_core/open_manifest.json` 
 - Fuel and unit parameters in `grid.FUELS` / `agents.UNIT_TYPES` are ASSUMED; say so in docs.
 
 ## Where things are written
-`reports/` (comparison, wind_shift, ablation, fog_of_war, comms, model_metrics, data_quality_report), `models/`,
-`data/processed/grid_stack.npz`, `configs/study_area.json`, `configs/real_scenario.json`.
+`reports/` (comparison, wind_shift, ablation, fog_of_war, comms, model_metrics, data_quality_report; `video/`;
+`synthetic/` = the same reports on the synthetic grid, kept for before/after), `models/`,
+`data/processed/grid_stack.npz`, `configs/study_area.json`, `configs/real_scenario.json`,
+`configs/real_scenarios.json` (per-grid scenario overrides from `tune_scenarios.py`, keyed by grid hash).

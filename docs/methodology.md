@@ -1,7 +1,11 @@
 # Fireline: methodology, assumptions and limitations
 
 **Status:** working prototype. Every result is a **SIMULATED result from a simplified model, not an operational forecast.**
-Until the organisers' core datasets are loaded, all data is a **SYNTHETIC Nilgiris-style stand-in** (`fireline/datagen.py`).
+Until the organisers' core datasets are released, the grid is built from **open data** for box A, Pykara–Pine
+Forest–Kadasholai (centre 11.455 N, 76.655 E): Copernicus DEM, ESA WorldCover, OpenStreetMap, Open-Meteo weather
+and NASA FIRMS fire detections (all REAL); fuel moisture, fuel and unit parameters are ASSUMED. The box was picked
+from the FIRMS history (237 fire cell-days, 95% burnable). The tests still use the synthetic stand-in
+(`fireline/datagen.py`, `grid.synthetic_nilgiris`); its reports are kept in `reports/synthetic/` for comparison.
 
 ## Brief → code
 
@@ -54,7 +58,14 @@ Paths: terrain-cost Dijkstra. Units never path through burning cells and retreat
 
 ## Prediction (`model.py`)
 Target: ignition recorded in a cell on a day. Features: terrain, vegetation, moisture, distance to road, daily weather, dryness, days since rain. Time-based split (train early seasons, calibrate the next, test the last). Baselines: prevalence, rule index, logistic regression; main: gradient-boosted trees with isotonic calibration. Reported: ROC-AUC, PR-AUC, Brier, permutation importance. Accuracy is not reported because positives are ~0.03% of cell-days.
-On the synthetic stand-in data, logistic regression slightly beats the trees, because the synthetic generator is itself logistic. That proves the pipeline, not the model.
+**Box A (real FIRMS labels):** fire-season days (January–May) 2012–2026, 232 fire cell-days. Split: train ≤ 2024
+(141), calibrate 2025 (55), test 2026 (36 positives in 579,387 cell-days). Test ROC-AUC: prevalence 0.500, rule
+index 0.634, logistic regression 0.856, calibrated trees 0.870. PR-AUC is tiny for every model (≤ 0.0007, against
+0.00006 prevalence) and the Brier score equals the prevalence's: the model ranks cells better than chance but its
+probabilities are no sharper than the base rate. A FIRMS pixel (375 m) covers about 4 × 4 cells, so cell-level
+labels are noisy and the scores are pessimistic. Permutation importances are near zero.
+On the synthetic stand-in, logistic regression slightly beats the trees (0.863 vs 0.857) because the generator is
+itself logistic. That proves the pipeline, not the model.
 
 ## Fog of war (`belief.py`)
 Hidden truth: spread ×1.4 and wind bias +25°. Fireline keeps 30 particles (fire grid + parameter guess), sees only watchtower viewsheds (line of sight over the DEM), 2-cell unit radius and a 3-cell drone footprint, with 90% detection and 2% false alarms. Each step: advance particles, weight by observation likelihood (tempered), resample with parameter jitter when the effective sample size falls below half. The drone flies toward the 7×7 window with the most disagreement, weighted by value, at most 40 cells (4 km) per step. It heads back to base while it still has the charge to get there, and recharges only once it arrives (no teleporting, tested). The planner plans on the most likely particle.
@@ -73,17 +84,51 @@ Same grid, ignition, weather, roster and RNG seed for every strategy (run manife
 - *original*: same planner and unit rules, and it sees the real fire, but it keeps the forecast and risk map from before the disruption, treats the failed unit's target as covered until the next 30-min SITREP, and has no multi-fire triage. Both re-plan every 10 min;
 - *baseline*: nearest-fire dispatch.
 
-**Timing:** the default disruption is at hour 2 (`steady`, fire 1 still burning). Scenario `long_burn` (remote north-east fire, 2 engines + 2 crews) keeps fire 1 active at hour 12. Both cases are reported.
+**Timing:** the default disruption is at hour 2 (`steady`, fire 1 still burning). Scenario `long_burn` keeps fire 1
+active at hour 12. Scenarios are tuned per grid by `scripts/tune_scenarios.py` (written to
+`configs/real_scenarios.json`, keyed by the grid hash): on box A, long_burn is a grassland fire at row 18, col 33,
+3.3 km from the base, wind 6 m/s from 272°, 2 engines + 1 crew; fire 1 is burning at hour 12 in 10/10 seeds.
+Both cases are reported.
 
 **Metrics after the disruption:** additional burned ha (main number), containment time, minutes until the first unit reaches fire B, % of fire-steps with a unit within 300 m, water / km / unit-hours, forced retreats, unit-minutes inside the true 20-min danger zone, re-plan ms, manual actions. An ablation switches single parts of the adaptation back on.
 
-**Result (synthetic grid, 10 seeds, SIMULATED):** at hour 12 (`long_burn`), adapted burns 26% less than original (544 vs 734 ha) and wins 9/10 seeds. It contains both fires in 9/10 seeds (original 2/10), uses 35% less water, and spends 36% fewer unit-minutes in the danger zone. At hour 2 (`steady`) it is a tie (205 vs 202 ha, +2%, spread ±80 ha, wins 4/10). With a small fire under direct attack the new forecast barely matters, and triage costs a little. The ablation shows the new forecast is the main gain, and triage helps only when the fires are large.
+**Result (box A, 10 seeds, SIMULATED):**
+
+| case | adapted vs original (additional burned ha) | adapted wins | losing seeds | adapted vs baseline |
+|---|---|---|---|---|
+| steady, hour 2 | 1416 → 1271 (−10%) | 8/10 | 1, 2 | −28%, 10/10 |
+| long_burn, hour 12 | 1273 → 1268 (−0%, a tie) | 6/10 | 1, 4, 8, 9 | −3%, 8/10 (loses 2, 3) |
+
+At hour 2 the adapted planner also reaches fire B sooner (97 vs 124 min), uses 10% less water and spends fewer
+unit-minutes in the danger zone (173 vs 198). At hour 12, with two large fires and only 2 engines and 1 crew,
+neither plan changes much. The ablation finds the **new forecast alone** best in both cases (1228 and 1187 ha);
+at hour 12 it puts units in the danger zone longer than the full adaptation (113 vs 77 unit-min), so triage and
+pull-backs trade a little burned area for safety. Re-planning at the disruption takes 43–65 ms.
+
+**Before / after the move to real terrain** (same code): on the synthetic grid the adaptation won at both times
+(hour 2 −20%, 9/10; hour 12 −49%, 9/10). Baseline vs optimised changed the other way: synthetic −4% to −52%
+with losing seeds in long_burn (5) and upslope (4); box A −17% to −57% with no losing seeds where the fire lasts,
+and ties where it is contained in 20–40 min.
+
+## Graphics (`render.py`, `render3d.py`)
+One palette drives the 2D maps, the 3D view, the legend and the video. Burning cells are coloured by intensity (4
+bins of the water still needed, dark orange → yellow); burned is near-black, suppressed turquoise (never water
+blue), firebreaks light grey. Overlays (risk, predicted arrival, radio dead zones, newly at risk) use a purple ramp
+so they never look like fire. The 3D view is a mesh with one colour per cell (no blending between neighbours),
+heights exaggerated ×2.5 by default. In-browser Play sends Plotly frames that carry only the cell codes (uint8) and
+markers; the frame stride keeps the page under 3 MB. Everything is drawn from Streamlit's bundled Plotly: no map
+tiles, no CDN, so it runs offline.
 
 ## Limitations
 - Simplified cellular model; no spotting, crowning, smoke, or fuel-moisture diurnal cycle.
 - Fuel and unit parameters are assumed until real data replaces them.
 - "Protects up to X" is an upper bound: fire can route around a single firebreak cell.
-- Synthetic data proves the pipeline, not real-world skill.
-- Fog-of-war results: the active drone learns the hidden parameters faster in the first hour; its effect on final burned area versus a patrol drone is mixed across seeds.
+- Synthetic data proves the pipeline, not real-world skill. The real-terrain results use assumed fuel and unit
+  parameters, so they are not validated against real fire perimeters either.
+- Fog-of-war results: on box A the filter learns the hidden parameters within an hour with either drone (spread
+  error 0.4 → 0.02–0.08), and the active drone is no better than a patrol drone (684 vs 677 ha). The earlier
+  synthetic-grid finding ("~3× better estimates after 1 h") does not hold on the real map.
+- The ignition model's probabilities are no sharper than the base rate (Brier = prevalence); use it to rank
+  cells, not as a probability.
 - Wind shift: the original planner's "wrong" forecast sometimes pays off by attacking the real head of the fire, which is unsafe. The simulation has no cost for that beyond a forced retreat, so we report danger exposure next to burned area.
 - Multi-fire triage pins one unit per dangerous fire; on the hour-2 case this costs a few ha on average.

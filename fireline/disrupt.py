@@ -395,7 +395,8 @@ def long_burn_setup(grid, n_active, n):
     km = 0.1 * float(np.hypot(r - grid.base[0], c - grid.base[1]))
     return (f"Setup: `long_burn` is a remote fire at row {r}, col {c} ({VEG_NAMES[int(grid.veg[r, c])].lower()}, "
             f"{km:.1f} km from the base), wind {sc['wind_speed']:g} m/s from {sc['wind_from']:g}°, only "
-            f"{ro['n_engines']} engines + {ro['n_crews']} crews, chosen so fire 1 is still burning at hour 12 "
+            f"{ro['n_engines']} engine{'s' * (ro['n_engines'] != 1)} + {ro['n_crews']} crew{'s' * (ro['n_crews'] != 1)}, "
+            "chosen so fire 1 is still burning at hour 12 "
             f"(here {n_active}/{n} seeds). At the disruption the run is copied, so original and adapted face "
             "identical conditions: same fire, weather, failed unit, second fire and random numbers.")
 

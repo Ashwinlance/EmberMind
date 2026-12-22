@@ -10,12 +10,19 @@ Simulation-first: one engine drives both the experiments and the interface.
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports (≈3 min; --quick ≈40 s)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 35 behaviour, constraint, comms and wind-shift tests
+python -m pytest -q        # 58 behaviour, constraint, comms, wind-shift, graphics and video tests
+python scripts/make_video.py    # backup demo video -> reports/video/ (≈5 min, needs kaleido + Chrome)
 ```
 
-**Included data:** `data/raw/open/` already holds the DEM, WorldCover, OSM and weather files (see `docs/DATASETS.md`); just run `python run_all.py`.
+**Study area:** box A, Pykara–Pine Forest–Kadasholai (centre 11.455 N, 76.655 E), picked from the FIRMS fire
+history: 237 fire cell-days, 95% burnable. `data/raw/open/` holds the DEM, WorldCover, OSM, Open-Meteo weather and
+FIRMS files (see `docs/DATASETS.md`); just run `python run_all.py`. Fuel moisture, fuel and unit parameters are ASSUMED.
 
-**Using the organisers' datasets:** delete `data/`, put the organisers' core files in `data/raw/core/`, adapt column names in `fireline/preprocess.py` (and `model.py` for the historical ignitions), then rerun `run_all.py`. Until then, the data is a clearly labelled synthetic Nilgiris-style stand-in.
+**Using the organisers' datasets:** put the organisers' core files in `data/raw/core/`, adapt column names in `fireline/preprocess.py` (and `model.py` for the historical ignitions), then rerun `run_all.py`. Core data has priority over the open data, which has priority over the synthetic stand-in (used by the tests).
+
+**Headline results (SIMULATED, box A, 10 seeds):** optimised vs nearest-fire baseline −17% to −57% burned area,
+10/10 seeds, in the four scenarios where the fire lasts; ties where it is out in 20–40 min. 12th-hour wind shift:
+adapted vs original −10% at hour 2 (8/10 seeds) and a tie at hour 12 (6/10). Details and losing seeds: `docs/STATUS.md`.
 
 | Path | What |
 |---|---|
@@ -29,7 +36,11 @@ python -m pytest -q        # 35 behaviour, constraint, comms and wind-shift test
 | `fireline/evaluate.py` | G7: multi-seed comparison, ablation, replay |
 | `fireline/belief.py` | headline: fog of war, particle filter, active-sensing drone |
 | `fireline/disrupt.py` | 12th-hour wind shift: disrupt the live run, adapt, original vs adapted under identical conditions |
-| `app.py` | G9/G10: interface with side-by-side runs, scripted wind shift, decision reasons |
+| `fireline/comms.py` | chain of command, radio dead zones, drone relay, SITREP, CAP exercise files |
+| `fireline/render.py` | shared palette, 2D map frames, legend, light/dark chart templates, KPI numbers |
+| `fireline/render3d.py` | 3D terrain view, camera presets, in-browser Play (Plotly frames) |
+| `app.py` | G9/G10: interface with side-by-side runs, 2D/3D, colour layers, scripted wind shift, decision reasons |
+| `scripts/make_video.py` | backup demo video (MP4 + poster) from the real-map long_burn run |
 | `docs/methodology.md` | equations, assumptions, limitations |
 
 All outputs are SIMULATED results from a simplified model, not an operational forecast.
