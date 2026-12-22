@@ -25,12 +25,19 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
 | Backup video: 39 s MP4 of the long_burn run on box A in the Realistic view (fly-out from fire A, hours 0–12, disruption, original and adapted side by side, end card) | `scripts/make_video.py` | `reports/video/long_burn_wind_shift.mp4` + `poster.png`; `tests/test_video.py` |
 
 ## Not built
-- Task 6 final pass: the Wi-Fi-off UI test, packaging and demo rehearsal.
 - Data setup tab and Comms tab (tasks 2 and 3): skipped. keys.env + scripts and `reports/comms.md` +
   `reports/comms_demo/` cover them; the radio dead-zone layer shows part of the Comms tab's map.
 - The organisers' core data is still not released; the pipeline gives it priority when it arrives.
 
+## Final check (22 Dec, Wi-Fi off, unzipped package, clean Python environment)
+- 34 of 34 UI checks passed: every tab, Realistic, 2D and 3D, every colour layer, Play, Disrupt now, Replay. The page
+  and the Python server contacted nothing outside the laptop.
+- Load times: 37 s from launch to ready (other programs were using 46% of the processor), so open the app before the
+  demo. After that all the demo clicks together wait about 8 s; the longest are +1 hour (1.6 s) and Disrupt now (1.4 s).
+
 ## Known issues / honest notes
+- Streamlit listens on every network interface by default: while the app runs, others on the same Wi-Fi can open it.
+  `address = "localhost"` under `[server]` in `.streamlit/config.toml` would close that.
 - **The real map changes the story.** With the same code on the synthetic grid, the wind-shift adaptation
   won clearly at both times (hour 2 −20%, 9/10; hour 12 −49%, 9/10). On box A it wins less at hour 2
   (−10%, 8/10) and ties at hour 12 (−0%, 6/10). Baseline vs optimised went the other way: the synthetic
