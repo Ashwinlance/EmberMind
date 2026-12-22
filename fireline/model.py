@@ -1,10 +1,10 @@
-"""Predictive intelligence (G8): ignition probability per cell per day + vulnerable regions.
+"""Predictive intelligence (G8): relative fire-risk ranking of the cells for a day + vulnerable regions.
 
 Target: an ignition recorded in the cell on that day (historical_ignitions.csv).
 Split: TIME-based (train on earlier seasons, test on the last season), no random split.
 Models: prevalence baseline, rule-based index, logistic regression, gradient-boosted trees,
-calibrated (isotonic) on a validation season before probabilities are shown.
-Outputs: reports/model_metrics.md, models/ignition_model.pkl, ignition-probability map -> optimiser risk.
+calibrated (isotonic) on a validation season. The output is used to RANK cells, not as an accurate probability.
+Outputs: reports/model_metrics.md, models/ignition_model.pkl, relative fire-risk map -> optimiser risk.
 """
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
     tr = df[tr_m & keep]; va = df[va_m]; te = df[te_m]
     if df["y"].sum() < 30 or te["y"].sum() < 5 or tr["y"].sum() < 10 or va["y"].sum() < 3:
         Path(out_reports, "model_metrics.md").write_text(
-            "# Ignition-probability model\n\nNot trained: too few recorded fires inside the study box "
+            "# Relative fire-risk ranking model\n\nNot trained: too few recorded fires inside the study box "
             f"({int(df['y'].sum())} cell-days in total, {int(te['y'].sum())} in the test season). "
             "Honest fallback: the optimiser uses the rule-based risk index (dryness x fuel x slope). "
             "Fix: run `fetch_open_data.py --pick-box` to move the box to where FIRMS saw more fires.\n", encoding="utf-8")
@@ -132,7 +132,9 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
 
     Path(out_models).mkdir(exist_ok=True)
     pickle.dump(dict(model=cal, features=FEATURES), open(Path(out_models, "ignition_model.pkl"), "wb"))
-    md = ["# Ignition-probability model: held-out metrics", "",
+    md = ["# Relative fire-risk ranking model: held-out metrics", "",
+          "The output is a **relative fire-risk ranking** of the cells (higher = more fire-prone than the others), "
+          "**not an accurate probability**. The map and the planner use the gradient-boosted trees.", "",
           f"Train seasons ≤ {years[-3] if len(years) >= 3 else years[-2]}, calibration {years[-2]}, "
           f"test {years[-1]} (time-based split, no leakage).",
           f"Test rows: {len(te):,} cell-days, positives: {int(te['y'].sum())} "
@@ -144,11 +146,15 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
           "Label caveat: a satellite detection (375 m pixel for VIIRS) is placed in the one 100 m cell under the "
           "pixel centre; the burn can be anywhere in about 4 x 4 cells, so cell-level scores are pessimistic.", "",
           "| model | ROC-AUC | PR-AUC | Brier |", "|---|---|---|---|"]
-    md += [f"| {r.model} | {r.roc_auc:.3f} | {r.pr_auc:.7f} | {'n/a (score, not a probability)' if np.isnan(r.brier) else f'{r.brier:.7f}'} |" for r in met.itertuples()]
-    best = lambda col, low=False: met.loc[met[col].idxmin() if low else met[col].idxmax(), "model"]
-    md += ["", f"Best per metric (a baseline can win): ROC-AUC **{best('roc_auc')}**, PR-AUC **{best('pr_auc')}**, "
-               f"Brier (lower is better) **{best('brier', low=True)}**. Prevalence = always predict the base rate; "
-               "a model's probabilities are only useful if its Brier beats it."]
+    md += [f"| {r.model} | {r.roc_auc:.3f} | {r.pr_auc:.7f} | {'n/a (score, not a probability)' if np.isnan(r.brier) else f'{r.brier:.4e}'} |" for r in met.itertuples()]
+    wins = {}
+    for col, label in (("roc_auc", "ROC-AUC"), ("pr_auc", "PR-AUC"), ("brier", "Brier (lower is better)")):
+        wins.setdefault(met.loc[met[col].idxmin() if col == "brier" else met[col].idxmax(), "model"], []).append(label)
+    b = met.set_index("model")["brier"]
+    trees, base = b["gradient-boosted trees (calibrated)"], b["prevalence (baseline)"]
+    md += ["", "; ".join(f"**{m} wins on {' and '.join(v)}**" for m, v in wins.items())
+               + f", on {int(te['y'].sum())} test fire cell-days. Prevalence = always predict the base rate: the trees' "
+               f"Brier is {'better' if trees < base else 'no better'} than that."]
     md += ["", "## Permutation importance (PR-AUC drop)", "", "| feature | importance |", "|---|---|"]
     md += [f"| {k} | {v:.4f} |" for k, v in imp.items()]
     md += ["", "Data note: when run on the synthetic stand-in data these numbers only prove the pipeline works."]
@@ -157,7 +163,7 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
 
 
 def ignition_prob_map(model, g: GridStack, day: dict) -> np.ndarray:
-    """Probability map for one day's weather (dict with temp_max, rh_min, wind_max, days_since_rain)."""
+    """Raw model output per cell (use as a relative ranking) for one day's weather (dict with temp_max, rh_min, wind_max, days_since_rain)."""
     st = static_features(g)
     burn = g.burnable
     d = dict(day)
@@ -169,7 +175,7 @@ def ignition_prob_map(model, g: GridStack, day: dict) -> np.ndarray:
 
 
 def risk_from_prob(p, g, weather=None):
-    """0-1 risk for the optimiser: normalised ignition probability blended with the rule index
+    """0-1 risk for the optimiser: normalised model output blended with the rule index
     (weather-aware when `weather` is given)."""
     q = p / (np.quantile(p[g.burnable], 0.99) + 1e-12)
     return np.clip(0.5 * np.clip(q, 0, 1) + 0.5 * rule_risk_index(g, weather), 0, 1)

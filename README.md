@@ -27,14 +27,15 @@ tested on real Nilgiris terrain.*
 The 40 runs are the four scenarios where the fire lasts; the two where any plan contains it in 20–40 min are ties.
 12th-hour wind shift: adapted vs original −10% at hour 2 (8/10 seeds). Hour 12 is a tie on burned area; the
 benefit there is a third fewer unit-minutes in danger than "original + new forecast" (77 vs 113). Fog of war
-(4 seeds): learning the hidden spread rate burns 14% less than not learning (4/4). Details and losing seeds:
-`docs/STATUS.md`.
+(4 seeds): learning the hidden spread rate burns 14% less than not learning (4/4). The fire model gives a relative
+fire-risk ranking, not an accurate probability: on the 2026 test season (36 fire cell-days) its trees win on
+ROC-AUC (0.870 vs 0.856), logistic regression wins on PR-AUC and Brier. Details and losing seeds: `docs/STATUS.md`.
 
 | Path | What |
 |---|---|
 | `fireline/grid.py` | grid conventions, fuel table, synthetic test terrain, rule risk index |
 | `fireline/preprocess.py` | G1–G3: cleaning, units, duplicates, imputation, alignment, quality report |
-| `fireline/model.py` | G8: ignition probability, baselines, time split, calibration |
+| `fireline/model.py` | G8: relative fire-risk ranking (not an accurate probability), baselines, time split |
 | `fireline/sim.py` | G4: physics-based spread engine |
 | `fireline/agents.py` | G5: engines, crews, drone, pathing, capacity, cooldown, safety |
 | `fireline/strategy.py` | G6: baseline and optimised (look-ahead, threat tree, Hungarian, reasons) |

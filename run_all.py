@@ -45,7 +45,7 @@ model, met, _ = train(grid, raw=raw) if (raw / "historical_ignitions.csv").exist
 if model is None:
     if not ((raw / "historical_ignitions.csv").exists() and (raw / "daily_weather.csv").exists()):
         Path("models/ignition_model.pkl").unlink(missing_ok=True)
-        Path("reports/model_metrics.md").write_text("# Ignition-probability model\n\nNot trained: no fire "
+        Path("reports/model_metrics.md").write_text("# Relative fire-risk ranking model\n\nNot trained: no fire "
                                                     "history file yet. The optimiser uses the rule-based risk index.\n", encoding="utf-8")
     say("G8 model: not trained (see reports/model_metrics.md); rule-based risk index used")
 else:

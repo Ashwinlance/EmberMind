@@ -87,7 +87,7 @@ def pick_layer(container, key, options, horizontal=True, extra=None):
     if extra and name in extra:
         return extra[name]
     if name.startswith("fire risk"):
-        return risk, "fire risk (model or rule index)"
+        return risk, "relative fire-risk ranking, not a probability (model blended with the rule index)"
     if name.startswith("predicted arrival"):
         return arrival_layer, "predicted fire arrival within 3 h (darker = sooner; the planner's own forecast)"
     if name.startswith("radio"):
@@ -214,7 +214,7 @@ with TAB_SIM:
     cA, cB = st.columns([3, 1])
     with cB:
         play = st.button("▶ Play")
-        lay, lay_txt = pick_layer(st, "sim_layer", ["none", "fire risk (model / rule index)",
+        lay, lay_txt = pick_layer(st, "sim_layer", ["none", "fire risk ranking (model / rule index)",
                                                     "predicted arrival (next 3 h)", "radio dead zones"], horizontal=False)
         if lay is arrival_layer:
             st.caption("The baseline (nearest fire) makes no prediction, so its map has no shading.")
@@ -302,7 +302,7 @@ with TAB_CMD:
     with c1:
         kpi_header(fr)
         is3d, cam, exag, _ = view_controls("cmd", play=False)
-        lay, lay_txt = pick_layer(st, "cmd_layer", ["predicted arrival (next 3 h)", "fire risk (model / rule index)",
+        lay, lay_txt = pick_layer(st, "cmd_layer", ["predicted arrival (next 3 h)", "fire risk ranking (model / rule index)",
                                                     "radio dead zones", "none"])
     if is3d:
         show(c1, view_3d(terrain_3d(grid), grid, fr, lay, ign, title=f"INCIDENT · t={fr['step'] * 10} min",
@@ -541,10 +541,14 @@ with TAB_MODEL:
     if prob_pack:
         prob, rc = prob_pack
         c1, c2 = st.columns(2)
-        show(c1, px.imshow(np.where(grid.burnable, prob, np.nan), color_continuous_scale="YlOrRd",
-                                  title="Ignition probability (dry day) · MODEL OUTPUT"), width="stretch")
+        fig = px.imshow(np.where(grid.burnable, prob, np.nan), color_continuous_scale="YlOrRd",
+                        title="Relative fire-risk ranking (dry day) · MODEL OUTPUT")
+        lo, hi = float(prob[grid.burnable].min()), float(prob[grid.burnable].max())
+        fig.update_coloraxes(colorbar=dict(tickvals=[lo, hi], ticktext=["lower", "higher"]))
+        fig.update_traces(hovertemplate="row %{y}, col %{x}<extra></extra>")
+        show(c1, fig, width="stretch")
         show(c2, px.imshow(np.where(rc >= 0, rc, np.nan), color_continuous_scale="Reds",
-                                  title="Vulnerable regions: 0 low … 3 very high"), width="stretch")
+                                  title="Vulnerable regions (ranked): 0 low … 3 very high"), width="stretch")
 
 # ---------------- Data ----------------
 with TAB_DATA:

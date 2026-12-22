@@ -57,14 +57,14 @@ Paths: terrain-cost Dijkstra. Units never path through burning cells and retreat
 **Rule risk index (no model yet).** Static: ROS0 × √density × dryness × (1 + slope/30), scaled 0–1. Given the current weather it also changes with the day: × exp(0.12 · wind speed · cos(aspect − wind_from) · slope/30), which is higher on windward slopes where wind blows uphill, then saturated with 1 − exp(−1.5x) and multiplied by a 0.3–1.0 fire-danger factor from temperature, humidity, wind and rain.
 
 ## Prediction (`model.py`)
-Target: ignition recorded in a cell on a day. Features: terrain, vegetation, moisture, distance to road, daily weather, dryness, days since rain. Time-based split (train early seasons, calibrate the next, test the last). Baselines: prevalence, rule index, logistic regression; main: gradient-boosted trees with isotonic calibration. Reported: ROC-AUC, PR-AUC, Brier, permutation importance. Accuracy is not reported because positives are ~0.03% of cell-days.
+Output: a **relative fire-risk ranking** of the cells, not an accurate probability. Target: ignition recorded in a cell on a day. Features: terrain, vegetation, moisture, distance to road, daily weather, dryness, days since rain. Time-based split (train early seasons, calibrate the next, test the last). Baselines: prevalence, rule index, logistic regression; main: gradient-boosted trees with isotonic calibration. Reported: ROC-AUC, PR-AUC, Brier, permutation importance. Accuracy is not reported because positives are about 0.006% of cell-days.
 **Box A (real FIRMS labels):** fire-season days (January–May) 2012–2026, 232 fire cell-days. Split: train ≤ 2024
 (141), calibrate 2025 (55), test 2026 (36 positives in 579,387 cell-days). Test ROC-AUC: prevalence 0.500, rule
-index 0.634, logistic regression 0.856, calibrated trees 0.870. PR-AUC is tiny for every model: logistic
-regression 0.00065 is best (a baseline wins), trees 0.00053, rule index 0.00008, prevalence 0.00006. Brier: the
-trees (6.223e-05) are slightly worse than always predicting the base rate (6.213e-05), and logistic regression is
-level with it (6.213e-05). So the model ranks cells better than chance, but its probabilities are no sharper than
-the base rate. A FIRMS pixel (375 m) covers about 4 × 4 cells, so cell-level
+index 0.634, logistic regression 0.856, calibrated trees 0.870. **Logistic regression wins on PR-AUC and
+Brier.** PR-AUC is tiny for every model: logistic 0.00065, trees 0.00053, rule index 0.00008, prevalence 0.00006.
+Brier (lower is better): logistic 6.2126e-05, prevalence 6.2133e-05, trees 6.2234e-05, so logistic beats always
+predicting the base rate by only 0.01% and the trees do not beat it. The app keeps the trees, which win on
+ROC-AUC: they rank cells better than chance, but the values are not accurate probabilities. A FIRMS pixel (375 m) covers about 4 × 4 cells, so cell-level
 labels are noisy and the scores are pessimistic. Permutation importances are near zero.
 On the synthetic stand-in, logistic regression slightly beats the trees (0.863 vs 0.857) because the generator is
 itself logistic. That proves the pipeline, not the model.
@@ -131,8 +131,8 @@ tiles, no CDN, so it runs offline.
   drone (spread error 0.4 → 0.02–0.08), and learning cuts burned area by 14–15% against not learning (4/4 seeds).
   The active drone is no better than a patrol drone (684 vs 677 ha, 2–2 seeds). The earlier
   synthetic-grid finding ("~3× better estimates after 1 h") does not hold on the real map.
-- The ignition model's probabilities are no sharper than the base rate (the trees' Brier is slightly worse than
-  the prevalence baseline's); use it to rank
-  cells, not as a probability.
+- The model gives a relative fire-risk ranking, not an accurate probability: the trees' Brier is slightly worse
+  than always predicting the base rate, and logistic regression wins on PR-AUC and Brier. The ranking is also
+  coarse: on the dry-day map the trees give only 5 distinct values and 82% of burnable cells (3131 of 3837) share the top one.
 - Wind shift: the original planner's "wrong" forecast sometimes pays off by attacking the real head of the fire, which is unsafe. The simulation has no cost for that beyond a forced retreat, so we report danger exposure next to burned area.
 - Multi-fire triage pins one unit per dangerous fire; on the hour-2 case this costs a few ha on average.

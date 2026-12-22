@@ -12,7 +12,7 @@ resource consumption).
 | # | Technical requirement | Fireline module | Status |
 |---|---|---|---|
 | T1 | Data preprocessing & integration (missing, duplicates, units, formats, features, spatio-temporal) | `preprocess.py`, `opendata.py` | ✅ |
-| T2 | Predictive intelligence (ignition probability, propagation, vulnerable regions) | `model.py`, `belief.py` ensemble | ✅ (retrain on real fires pending) |
+| T2 | Predictive intelligence (ignition probability, propagation, vulnerable regions) | `model.py`, `belief.py` ensemble | ✅ (trained on real FIRMS fires; output used as a relative ranking, not a probability) |
 | T3 | Physics-based simulation (elevation, slope, vegetation density, moisture, wind, weather) | `sim.py` | ✅ |
 | T4 | Multi-agent coordination (movement, capacity, cooldown) | `agents.py` | ✅ |
 | T5 | Resource optimisation (prioritise high-risk, allocate limited resources) | `strategy.py` | ✅ |
