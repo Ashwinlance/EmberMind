@@ -144,7 +144,11 @@ def train(g: GridStack, raw="data/raw/core", out_reports="reports", out_models="
           "Label caveat: a satellite detection (375 m pixel for VIIRS) is placed in the one 100 m cell under the "
           "pixel centre; the burn can be anywhere in about 4 x 4 cells, so cell-level scores are pessimistic.", "",
           "| model | ROC-AUC | PR-AUC | Brier |", "|---|---|---|---|"]
-    md += [f"| {r.model} | {r.roc_auc:.3f} | {r.pr_auc:.4f} | {'n/a (score, not a probability)' if np.isnan(r.brier) else f'{r.brier:.6f}'} |" for r in met.itertuples()]
+    md += [f"| {r.model} | {r.roc_auc:.3f} | {r.pr_auc:.7f} | {'n/a (score, not a probability)' if np.isnan(r.brier) else f'{r.brier:.7f}'} |" for r in met.itertuples()]
+    best = lambda col, low=False: met.loc[met[col].idxmin() if low else met[col].idxmax(), "model"]
+    md += ["", f"Best per metric (a baseline can win): ROC-AUC **{best('roc_auc')}**, PR-AUC **{best('pr_auc')}**, "
+               f"Brier (lower is better) **{best('brier', low=True)}**. Prevalence = always predict the base rate; "
+               "a model's probabilities are only useful if its Brier beats it."]
     md += ["", "## Permutation importance (PR-AUC drop)", "", "| feature | importance |", "|---|---|"]
     md += [f"| {k} | {v:.4f} |" for k, v in imp.items()]
     md += ["", "Data note: when run on the synthetic stand-in data these numbers only prove the pipeline works."]

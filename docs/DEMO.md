@@ -36,7 +36,7 @@ Every frame says SIMULATED and lists what is REAL and what is ASSUMED.
 | hour 12 (long_burn) | adapted vs original −0%, 6/10 (loses 1, 4, 8, 9); vs baseline −3%, 8/10 (loses 2, 3); forecast-only 1187 ha with 113 danger unit-min vs adapted 1268 ha with 77 | `reports/wind_shift.md` |
 | re-plan time at the disruption | 43–65 ms mean (max 75 ms) | `reports/wind_shift.md` |
 | fog of war (steady, 4 seeds, 8 h) | no learning 799.5 ha; learning with patrol drone 676.5 (−15%, 4/4 seeds), active drone 684.3 (−14%, 4/4); perfect information 551. Active vs patrol 2–2. Spread error after 1 h: 0.4 → 0.02 / 0.08 | `reports/fog_of_war.md`; per-seed rerun 22 Dec |
-| ignition model, 2026 test season | ROC-AUC: trees 0.870, logistic 0.856, rule index 0.634, prevalence 0.500. PR-AUC ≤ 0.0007; Brier = prevalence. 36 fire cell-days in 579,387 | `reports/model_metrics.md` |
+| ignition model, 2026 test season | ROC-AUC: trees 0.870, logistic 0.856, rule index 0.634, prevalence 0.500. PR-AUC: logistic 0.00065 (best: a baseline wins), trees 0.00053, rule index 0.00008, prevalence 0.00006. Brier: the trees (6.223e-05) are slightly worse than always predicting the base rate (6.213e-05); logistic is level with it. 36 fire cell-days in 579,387 | `reports/model_metrics.md` |
 
 ## Likely questions
 - **Is the simulation realistic?** Physics terms (Rothermel moisture damping, exponential wind and slope),

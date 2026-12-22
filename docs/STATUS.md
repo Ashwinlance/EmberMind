@@ -46,7 +46,10 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
 - Risk priority shows little effect in the ablation (143 vs 141 ha); look-ahead + re-planning do the work
   (no look-ahead: 556 ha, worse than the baseline's 283).
 - The model's PR-AUC is tiny (0.0005–0.0007) because fires are rare (36 test positives in 579,387
-  cell-days) and FIRMS pixels (375 m) are larger than cells (100 m); importances are near zero.
+  cell-days) and FIRMS pixels (375 m) are larger than cells (100 m); importances are near zero. **Baselines win
+  two of three metrics:** logistic regression beats the trees on PR-AUC (0.00065 vs 0.00053), and on Brier
+  the trees are slightly worse than always predicting the base rate (6.223e-05 vs 6.213e-05). The trees win
+  on ROC-AUC (0.870 vs 0.856). Use the model to rank cells, not as a probability.
 - Windows: run the UI with `python -m streamlit run app.py` (streamlit.exe is not on PATH here).
 - ERA5/Open-Meteo wind is smooth; scripted strong-wind scenarios cover gusts.
 - DEM is a surface model (includes canopy); fine for slope; listed as a limitation.

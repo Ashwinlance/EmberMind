@@ -60,9 +60,11 @@ Paths: terrain-cost Dijkstra. Units never path through burning cells and retreat
 Target: ignition recorded in a cell on a day. Features: terrain, vegetation, moisture, distance to road, daily weather, dryness, days since rain. Time-based split (train early seasons, calibrate the next, test the last). Baselines: prevalence, rule index, logistic regression; main: gradient-boosted trees with isotonic calibration. Reported: ROC-AUC, PR-AUC, Brier, permutation importance. Accuracy is not reported because positives are ~0.03% of cell-days.
 **Box A (real FIRMS labels):** fire-season days (January–May) 2012–2026, 232 fire cell-days. Split: train ≤ 2024
 (141), calibrate 2025 (55), test 2026 (36 positives in 579,387 cell-days). Test ROC-AUC: prevalence 0.500, rule
-index 0.634, logistic regression 0.856, calibrated trees 0.870. PR-AUC is tiny for every model (≤ 0.0007, against
-0.00006 prevalence) and the Brier score equals the prevalence's: the model ranks cells better than chance but its
-probabilities are no sharper than the base rate. A FIRMS pixel (375 m) covers about 4 × 4 cells, so cell-level
+index 0.634, logistic regression 0.856, calibrated trees 0.870. PR-AUC is tiny for every model: logistic
+regression 0.00065 is best (a baseline wins), trees 0.00053, rule index 0.00008, prevalence 0.00006. Brier: the
+trees (6.223e-05) are slightly worse than always predicting the base rate (6.213e-05), and logistic regression is
+level with it (6.213e-05). So the model ranks cells better than chance, but its probabilities are no sharper than
+the base rate. A FIRMS pixel (375 m) covers about 4 × 4 cells, so cell-level
 labels are noisy and the scores are pessimistic. Permutation importances are near zero.
 On the synthetic stand-in, logistic regression slightly beats the trees (0.863 vs 0.857) because the generator is
 itself logistic. That proves the pipeline, not the model.
@@ -129,7 +131,8 @@ tiles, no CDN, so it runs offline.
   drone (spread error 0.4 → 0.02–0.08), and learning cuts burned area by 14–15% against not learning (4/4 seeds).
   The active drone is no better than a patrol drone (684 vs 677 ha, 2–2 seeds). The earlier
   synthetic-grid finding ("~3× better estimates after 1 h") does not hold on the real map.
-- The ignition model's probabilities are no sharper than the base rate (Brier = prevalence); use it to rank
+- The ignition model's probabilities are no sharper than the base rate (the trees' Brier is slightly worse than
+  the prevalence baseline's); use it to rank
   cells, not as a probability.
 - Wind shift: the original planner's "wrong" forecast sometimes pays off by attacking the real head of the fire, which is unsafe. The simulation has no cost for that beyond a forced retreat, so we report danger exposure next to burned area.
 - Multi-fire triage pins one unit per dangerous fire; on the hour-2 case this costs a few ha on average.
