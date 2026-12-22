@@ -1,4 +1,4 @@
-"""Fireline UI. Run:  streamlit run app.py   (works with Wi-Fi off: no CDN, no map tiles)."""
+"""EmberMind UI. Run:  streamlit run app.py   (works with Wi-Fi off: no CDN, no map tiles)."""
 import json
 import time
 from pathlib import Path
@@ -22,11 +22,12 @@ from fireline.render3d import CAMERA_NAMES, animate_3d, terrain_figure, view_3d
 from fireline.strategy import Robust
 from fireline.world import SCENARIOS, World, scenario_for
 
-st.set_page_config(page_title="Fireline", layout="wide")
+st.set_page_config(page_title="EmberMind", layout="wide")
 st.markdown("<div style='background:#7a1f00;color:white;padding:6px 12px;border-radius:6px;font-weight:600'>"
             "SIMULATION: simplified physics model, not an operational forecast. "
             "Units are simulated agents; nothing is dispatched.</div>", unsafe_allow_html=True)
-st.title("🔥 Fireline: wildfire simulation & containment intelligence")
+st.title("🔥 EmberMind: wildfire simulation & containment intelligence")
+st.caption("Mission 01: The Fireline, Ooty Hacks")
 
 
 @st.cache_resource
@@ -150,6 +151,12 @@ with st.sidebar:
     steps = st.slider("Horizon (steps of 10 min)", 12, 144, 72, 6)
     scenario = dict(ignition=(int(r), int(c)), wind_speed=ws, wind_from=float(wf), events=events,
                     roster=sc.get("roster", {}))
+    if grid.name == "processed_open_data":        # credits the data licences ask for (DATA_LICENCES.md)
+        st.caption("Data: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL) · © ESA "
+                   "WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA "
+                   "WorldCover consortium · [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) · "
+                   "NASA FIRMS · Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH "
+                   "2014-2018 · photo: contains modified Copernicus Sentinel data 2026 · details: DATA_LICENCES.md")
 
 
 @st.cache_data(show_spinner="Simulating...")
@@ -388,7 +395,7 @@ def ws_run(scn_json, seed, at, rev, spd, fail, ign_json):
 
 with TAB_WS:
     st.markdown("**12th-hour challenge: THE WIND SHIFT.** Mid-mission the wind reverses and strengthens, one unit "
-                "fails and a second fire starts. Fireline adapts **without restarting**: the same run continues, "
+                "fails and a second fire starts. EmberMind adapts **without restarting**: the same run continues, "
                 "burned area and consumption are kept, the failed unit is never reused, no units are added. "
                 "The run is forked at the disruption into identical copies, so the **original strategy** and the "
                 "**dynamically adapted strategy** face exactly the same conditions. To disrupt a live incident, "
@@ -508,7 +515,7 @@ with TAB_FOG:
     if "belief" in fr:
         extra = [("drone", [fr["drone"]], *UNIT_STYLE["drone"]), ("towers", fr["towers"], "diamond", PALETTE["tower"])]
         bf = dict(fr, fire=np.where(fr["belief"] > 0.5, 1, np.where(grid.burnable, 0, 4)))
-        show(c2, map_fig(bf, fr["belief"], "BELIEF (what Fireline thinks; shading = P(burned))", extra_pts=extra))
+        show(c2, map_fig(bf, fr["belief"], "BELIEF (what EmberMind thinks; shading = P(burned))", extra_pts=extra))
         c2.caption(fr["drone_reason"])
         e = fr["estimate"]
         m1, m2, m3 = st.columns(3)

@@ -49,7 +49,7 @@ def data_line(grid):
         return f"{name} {v.split(':')[0]}"
     return " · ".join([tag("elevation", "terrain (Copernicus DEM)"), tag("vegetation", "vegetation (ESA WorldCover)"),
                        tag("weather", "weather (Open-Meteo)"), tag("fuel_moisture", "fuel moisture"),
-                       "unit and fuel parameters ASSUMED"])
+                       "unit and fuel parameters ASSUMED", "roads, water © OpenStreetMap contributors (ODbL)"])
 
 
 def clock(step):
@@ -105,12 +105,12 @@ def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, h=720):
         x = fr["weather"]
         return f"wind {x['wind_speed']:.0f} m/s from {x['wind_from']:.0f}°"
 
-    head = f"Fireline · {case} · " + ("12th-hour wind shift" if case == "long_burn" else "wind shift at hour 2")
+    head = f"EmberMind · {case} · " + ("12th-hour wind shift" if case == "long_burn" else "wind shift at hour 2")
     first = min(6, len(prefix) - 1)
     r, c = prefix[0]["first"]
     near = dict(x=c - 31.5, z=r - 31.5, tilt=1.16, dist=21, turn=-1.0)
     # 1. fire A close up, then fly out; 2. the hours up to the disruption, sped up
-    add(4, 0, lambda i: dict(title=head, sub=f"{clock(prefix[i]['step'])} · fire A burning · {wind(prefix[i])}"),
+    add(4, 0, lambda i: dict(title="EmberMind · Mission 01: The Fireline, Ooty Hacks", sub=f"{clock(prefix[i]['step'])} · fire A burning · {wind(prefix[i])}"),
         (first, first), (near, WIDE))
     add(8, 0, lambda i: dict(title=head, sub=f"{clock(prefix[i]['step'])} · {prefix[i]['burned']} ha burned · {wind(prefix[i])}"),
         (first, len(prefix) - 1), (WIDE, {**WIDE, "turn": -.25}))

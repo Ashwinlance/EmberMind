@@ -1,10 +1,16 @@
-# Fireline: Mission 01 prototype
+# EmberMind
+
+**Mission 01: The Fireline, Ooty Hacks**
 
 **Working with Claude Code?** Start with `CLAUDE.md`, then `docs/STATUS.md` and `docs/ROADMAP.md`.
 Brief: `docs/BRIEF.md` · Datasets: `docs/DATASETS.md` · Demo: `docs/DEMO.md` · Specs: `docs/specs/`.
 
 Offline wildfire simulation and containment-intelligence platform: 64 × 64 grid, 100 m cells, 10-minute steps.
-Simulation-first: one engine drives both the experiments and the interface.
+Simulation-first: one engine drives both the experiments and the interface. (`fireline` is the name of the Python package.)
+
+**To see it on the real map, download the zip from the [v1.0 release](https://github.com/Ashwinlance/EmberMind/releases/tag/v1.0)**
+(141 MB): code, data, trained model, reports and the demo video. This git repository holds the code only; without the
+data the app and the tests run on a synthetic terrain.
 
 ```bash
 pip install -r requirements.txt
@@ -21,7 +27,7 @@ FIRMS files (see `docs/DATASETS.md`); just run `python run_all.py`. Fuel moistur
 
 **Using the organisers' datasets:** put the organisers' core files in `data/raw/core/`, adapt column names in `fireline/preprocess.py` (and `model.py` for the historical ignitions), then rerun `run_all.py`. Core data has priority over the open data, which has priority over the synthetic stand-in (used by the tests).
 
-*Fireline learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews out of danger,
+*EmberMind learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews out of danger,
 tested on real Nilgiris terrain.*
 
 **Headline results (SIMULATED, box A, 10 seeds per scenario):** optimised vs nearest-fire baseline: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
@@ -51,5 +57,11 @@ ROC-AUC (0.870 vs 0.856), logistic regression wins on PR-AUC and Brier. Details 
 | `app.py` | G9/G10: interface with side-by-side runs, Realistic/3D/2D views, colour layers, scripted wind shift, decision reasons |
 | `scripts/make_video.py` | backup demo video (MP4 + poster) from the real-map long_burn run |
 | `docs/methodology.md` | equations, assumptions, limitations |
+
+## Licence
+The code is under the [MIT licence](LICENSE), (c) 2026 Ashwin Lance. **MIT covers the code only, not the data.** The map,
+weather, fire and photo data in the release zip belong to their owners and keep their own licences and credits: see
+[DATA_LICENCES.md](DATA_LICENCES.md). The files made with OpenStreetMap data are offered under the ODbL.
+`fireline/scene3d/three.min.js` is three.js, under its own MIT licence (`three.LICENSE.txt` in the same folder).
 
 All outputs are SIMULATED results from a simplified model, not an operational forecast.

@@ -1,10 +1,12 @@
-# 3-minute demo script + judge Q&A
+# EmberMind: 3-minute demo script + judge Q&A
+
+Mission 01: The Fireline, Ooty Hacks
 
 All numbers are **SIMULATED** on box A (Pykara–Pine Forest–Kadasholai, real terrain, land cover, roads, weather
 and fire history; fuel and unit parameters assumed), 10 seeds per case, from `reports/` (grid hash
 `702cd385b21f8d36`). Only claims those reports support are in this script.
 
-Pitch line: *"Fireline learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews
+Pitch line: *"EmberMind learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews
 out of danger, tested on real Nilgiris terrain."*
 
 Order: the baseline result, Disrupt now, learning under fog, the wind-shift result, crew safety, the fire model.
