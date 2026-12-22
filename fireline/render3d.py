@@ -15,29 +15,24 @@ import numpy as np
 import plotly.graph_objects as go
 
 from .grid import GRASS, NONE, PLANT, SCRUB, SHOLA, H, W
-from .render import FIRE_RGB, VEG_RGB, fire_labels
+from .render import HEAT_BINS, PALETTE, UNIT_STYLE, fire_labels, heat_bin, ramp
 from .sim import BREAK, BURNED, BURNING, SUPPRESSED
 
-# ---- one colour code per cell --------------------------------------------------------------------
-HEAT_BINS = (100.0, 250.0, 500.0)      # litres still needed to put a burning cell out (fuel load x density)
-GLOW = [(140, 35, 0), (220, 75, 0), (255, 145, 20), (255, 230, 90)]      # burning: dark orange -> yellow
+# ---- one colour code per cell (colours from render.PALETTE, shared with 2D, legend and video) -----------
 N_RAMP = 10
-RAMP = [tuple(int(a + (b - a) * i / (N_RAMP - 1)) for a, b in zip((235, 215, 250), (110, 0, 140)))
-        for i in range(N_RAMP)]       # overlay layers (risk, newly at risk...): purple, never confused with fire
-CODES = ([("water", VEG_RGB[NONE])]
-         + [(n, VEG_RGB[k]) for n, k in (("grass", GRASS), ("shola", SHOLA), ("plantation", PLANT), ("scrub", SCRUB))]
-         + [("road", (120, 110, 100)), ("burned", FIRE_RGB[BURNED]), ("firebreak", FIRE_RGB[BREAK]),
-            ("suppressed", FIRE_RGB[SUPPRESSED])]
-         + [(f"burning {i}", c) for i, c in enumerate(GLOW)]
+RAMP = [tuple(int(v) for v in ramp(i / (N_RAMP - 1))) for i in range(N_RAMP)]   # overlays: purple, never fire-like
+CODES = ([("water", PALETTE["water"])]
+         + [(n, PALETTE[n]) for n in ("grass", "shola", "plantation", "scrub")]
+         + [("road", PALETTE["road"]), ("burned", PALETTE["burned"]), ("firebreak", PALETTE["firebreak"]),
+            ("suppressed", PALETTE["suppressed"])]
+         + [(f"burning {i}", c) for i, c in enumerate(PALETTE["burning"])]
          + [(f"layer {i}", c) for i, c in enumerate(RAMP)]
-         + [("built-up / bare", (150, 150, 145))])
+         + [("built-up / bare", PALETTE["built"])])
 CODE = {name: i for i, (name, _) in enumerate(CODES)}
 BURN0, RAMP0 = CODE["burning 0"], CODE["layer 0"]
 N_CODES = len(CODES)
-SCALE = [[stop, f"rgb{c}"] for i, (_, c) in enumerate(CODES) for stop in (i / N_CODES, (i + 1) / N_CODES)]
-
-UNIT_STYLE = {"engine": ("square", "#1f6fd1", 15.0), "crew": ("diamond", "#ffffff", 15.0),
-              "drone": ("cross", "#c03cff", 120.0)}      # marker, colour, metres above the ground
+SCALE = [[stop, f"rgb{tuple(c)}"] for i, (_, c) in enumerate(CODES) for stop in (i / N_CODES, (i + 1) / N_CODES)]
+UNIT_HEIGHT = {"engine": 15.0, "crew": 15.0, "drone": 120.0}      # metres above the ground
 
 
 def cell_codes(grid, fire, heat=None, layer=None):
@@ -55,7 +50,7 @@ def cell_codes(grid, fire, heat=None, layer=None):
     code[fire == BREAK] = CODE["firebreak"]
     code[fire == SUPPRESSED] = CODE["suppressed"]
     b = fire == BURNING
-    code[b] = BURN0 + (np.digitize(np.asarray(heat, float)[b], HEAT_BINS) if heat is not None else 2)
+    code[b] = BURN0 + (heat_bin(np.asarray(heat, float)[b]) if heat is not None else 2)
     return code
 
 
@@ -120,7 +115,8 @@ def view_3d(base, grid, fr, layer=None, ignition=None, title="", exaggeration=2.
         return float(z[int(r), int(c)])
 
     live = [u for u in fr["units"] if not u.get("failed")]
-    for kind, (sym, col, dz) in UNIT_STYLE.items():
+    for kind, (sym, col) in UNIT_STYLE.items():
+        dz = UNIT_HEIGHT[kind]
         us = [u for u in live if u["kind"] == kind]
         if us:
             xy = [_xy(*u["pos"]) for u in us]
@@ -137,7 +133,7 @@ def view_3d(base, grid, fr, layer=None, ignition=None, title="", exaggeration=2.
             x=[p[0] for p in xy], y=[p[1] for p in xy], z=[elev(*u["pos"]) + 15 for u in down],
             mode="markers+text", text=[f"{u['id']} DOWN" for u in down], textposition="bottom center",
             textfont=dict(color="#dddddd", size=11), name="failed",
-            marker=dict(symbol="x", size=7, color="#9a9a9a", line=dict(color="black", width=1)),
+            marker=dict(symbol="x", size=7, color=PALETTE["failed"], line=dict(color="black", width=1)),
             hovertext=[f"{u['id']} failed: out of service" for u in down], hoverinfo="text"))
     labels = fire_labels(fr["fire"], ignition)
     if labels:
@@ -150,8 +146,8 @@ def view_3d(base, grid, fr, layer=None, ignition=None, title="", exaggeration=2.
         x0, y0 = _xy(*ignition)
         fig.add_trace(go.Scatter3d(x=[x0], y=[y0], z=[elev(*ignition) + 0.05 * rng], mode="markers+text",
                                    text=["★ new fire"], textposition="middle right",
-                                   textfont=dict(color="#ffe600", size=12), name="new fire",
-                                   marker=dict(symbol="diamond", size=7, color="#ffe600",
+                                   textfont=dict(color=PALETTE["new_fire"], size=12), name="new fire",
+                                   marker=dict(symbol="diamond", size=7, color=PALETTE["new_fire"],
                                                line=dict(color="black", width=1)), hoverinfo="skip"))
     wx = fr.get("weather") or {}
     if wx:
@@ -159,9 +155,9 @@ def view_3d(base, grid, fr, layer=None, ignition=None, title="", exaggeration=2.
         cx, cy = W - 7.0, H - 7.0
         fig.add_trace(go.Cone(x=[cx], y=[cy], z=[zmax + 0.12 * rng], u=[u], v=[v], w=[0], anchor="center",
                               sizemode="raw", sizeref=0.7, showscale=False,
-                              colorscale=[[0, "#4fc3f7"], [1, "#4fc3f7"]], name="wind",
+                              colorscale=[[0, PALETTE["wind"]], [1, PALETTE["wind"]]], name="wind",
                               hovertemplate=f"wind {wx['wind_speed']:.0f} m/s from {wx['wind_from']:.0f}°<extra></extra>"))
-        fig.add_trace(go.Scatter3d(x=[cx], y=[cy - 4], z=[zmax + 0.12 * rng], mode="text",
-                                   text=[f"wind {wx['wind_speed']:.0f} m/s"], textfont=dict(color="#4fc3f7", size=11),
+        fig.add_trace(go.Scatter3d(x=[cx], y=[cy], z=[zmax + 0.3 * rng], mode="text",
+                                   text=[f"wind {wx['wind_speed']:.0f} m/s"], textfont=dict(color=PALETTE["wind"], size=11),
                                    hoverinfo="skip", name="wind label"))
     return fig

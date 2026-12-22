@@ -55,3 +55,42 @@ def test_wind_cone_points_downwind_and_flips_after_disruption():
     assert u0.u[0] * u1.u[0] + u0.v[0] * u1.v[0] < 0                 # reversed
     down = [t for t in fig.data if t.name == "failed"][0]
     assert down.marker.symbol == "x" and down.marker.color == "#9a9a9a"
+
+
+def test_one_palette_covers_every_state_and_unit_in_2d_and_3d():
+    from fireline.agents import UNIT_TYPES
+    from fireline.render import FIRE_RGB, PALETTE, UNIT_STYLE, legend_html
+    from fireline.render3d import CODES
+    from fireline.sim import BREAK, BURNED, SUPPRESSED
+    assert set(FIRE_RGB) == {BURNING, BURNED, SUPPRESSED, BREAK}
+    assert set(UNIT_TYPES) <= set(UNIT_STYLE)                           # every unit kind has a symbol + colour
+    colours3d = {tuple(c) for _, c in CODES}
+    for k in ("burned", "suppressed", "firebreak", "water", "grass"):
+        assert tuple(PALETTE[k]) in colours3d                            # 3D uses the same colours as 2D
+    assert all(tuple(c) in colours3d for c in PALETTE["burning"])
+    html = legend_html("risk")
+    for word in ("burning", "burned", "engine", "crew", "drone", "failed", "new fire", "risk"):
+        assert word in html
+
+
+def test_2d_burning_cells_show_intensity_and_overlay_is_not_fire_coloured():
+    from fireline.render import PALETTE, base_rgb, frame_rgb
+    fire = np.zeros(G.veg.shape, int); fire[0, :4] = BURNING
+    heat = np.zeros(G.veg.shape); heat[0, :4] = [50, 150, 300, 800]
+    img = frame_rgb(base_rgb(G), fire, heat=heat)
+    assert [tuple(img[0, c]) for c in range(4)] == [tuple(c) for c in PALETTE["burning"]]
+    over = frame_rgb(base_rgb(G), np.zeros_like(fire), layer=np.ones(G.veg.shape))
+    r, g, b = (over[..., i].astype(int) for i in range(3))
+    assert (b >= g).mean() > 0.95                                        # purple-ish, never orange like fire
+
+
+def test_kpi_header_numbers():
+    from fireline.render import kpis, wind_arrow
+    assert (wind_arrow(270), wind_arrow(90), wind_arrow(0), wind_arrow(180)) == ("→", "←", "↓", "↑")
+    w = World(G, "steady", "optimised", seed=0)
+    for _ in range(3):
+        w.tick()
+    apply(w, Disruption(at_step=w.state.step))
+    k = kpis(snapshot(w))
+    assert k["units_down"] == 1 and k["units_active"] <= k["units_total"] - 1
+    assert k["contained_min"] is None and k["burned_ha"] == w.burned_ha()

@@ -1,17 +1,90 @@
-"""Frame recording and drawing (used by the UI). Everything local, no map tiles."""
+"""Frame recording and drawing (used by the UI and the video). Everything local, no map tiles.
+
+One palette (`PALETTE`) for 2D, 3D, the legend and the video. Map colours are identical in light and dark
+mode; only text, grid lines and backgrounds change (Plotly templates `fireline_light` / `fireline_dark`).
+"""
 from __future__ import annotations
 
 import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
 from scipy.ndimage import label as cc_label
 
 from .grid import GRASS, NONE, PLANT, SCRUB, SHOLA
 from .sim import BREAK, BURNED, BURNING, SUPPRESSED
 
-VEG_RGB = {GRASS: (196, 190, 120), SHOLA: (60, 110, 60), PLANT: (110, 140, 70), SCRUB: (160, 150, 100),
-           NONE: (90, 140, 190)}
-FIRE_RGB = {BURNING: (255, 80, 0), BURNED: (40, 30, 30), SUPPRESSED: (90, 160, 255), BREAK: (230, 230, 230)}
+PALETTE = dict(
+    grass=(196, 190, 120), shola=(60, 110, 60), plantation=(110, 140, 70), scrub=(160, 150, 100),
+    water=(90, 140, 190), road=(120, 110, 100), built=(150, 150, 145),
+    burning=[(140, 35, 0), (220, 75, 0), (255, 145, 20), (255, 230, 90)],   # intensity bins: dark -> bright
+    burned=(40, 30, 30), suppressed=(60, 215, 200), firebreak=(230, 230, 230),   # suppressed: turquoise, not water-blue
+    overlay=((235, 215, 250), (110, 0, 140)),    # 0-1 overlays (risk, newly at risk, ...): purple, never fire-like
+    engine="#1f6fd1", crew="#ffffff", drone="#c03cff", failed="#9a9a9a", new_fire="#ffe600",
+    label_bg="rgba(120,0,0,0.75)", wind="#4fc3f7", tower="#ffd400",
+    strategy=dict(baseline="#5a6b8c", original="#9a9a9a", optimised="#ff7a1a", adapted="#ff7a1a",
+                  robust="#e0457b", no_intervention="#7f7f7f"),
+)
+HEAT_BINS = (100.0, 250.0, 500.0)       # litres still needed to put a burning cell out (fuel load x density)
+VEG_RGB = {GRASS: PALETTE["grass"], SHOLA: PALETTE["shola"], PLANT: PALETTE["plantation"],
+           SCRUB: PALETTE["scrub"], NONE: PALETTE["water"]}
+FIRE_RGB = {BURNING: PALETTE["burning"][2], BURNED: PALETTE["burned"], SUPPRESSED: PALETTE["suppressed"],
+            BREAK: PALETTE["firebreak"]}
+UNIT_STYLE = {"engine": ("square", PALETTE["engine"]), "crew": ("diamond", PALETTE["crew"]),
+              "drone": ("cross", PALETTE["drone"])}           # same symbols in 2D and 3D
 
 
+def ramp(L):
+    """0-1 values -> RGB on the purple overlay ramp (array (..., 3))."""
+    lo, hi = (np.array(c, float) for c in PALETTE["overlay"])
+    L = np.clip(np.asarray(L, float), 0, 1)[..., None]
+    return lo + (hi - lo) * L
+
+
+def heat_bin(heat):
+    """Intensity bin 0-3 per cell (water still needed): 0 = smouldering ... 3 = hottest."""
+    return np.digitize(np.asarray(heat, float), HEAT_BINS)
+
+
+# ---- light / dark Plotly templates (map colours unchanged, only chrome) ---------------------------------
+for _name, _fg, _grid in (("fireline_light", "#262730", "#e6e6e6"), ("fireline_dark", "#fafafa", "#3a3d45")):
+    pio.templates[_name] = go.layout.Template(layout=dict(
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=_fg, size=13),
+        title=dict(font=dict(size=14), x=0.01, xanchor="left"),
+        colorway=[PALETTE["strategy"][k] for k in ("baseline", "optimised", "original", "robust")],
+        xaxis=dict(gridcolor=_grid, zerolinecolor=_grid, linecolor=_grid),
+        yaxis=dict(gridcolor=_grid, zerolinecolor=_grid, linecolor=_grid),
+        legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title=None),
+        hoverlabel=dict(font=dict(size=12))))
+
+
+def template(theme_type=None):
+    return "fireline_dark" if theme_type == "dark" else "fireline_light"
+
+
+# ---- legend shown under every map ---------------------------------------------------------------------
+def _chip(rgb, text, shape="square"):
+    col = rgb if isinstance(rgb, str) else f"rgb{tuple(rgb)}"
+    style = {"square": "border-radius:2px", "round": "border-radius:50%"}.get(shape, "")
+    return (f"<span style='white-space:nowrap;margin-right:12px'><span style='display:inline-block;width:11px;"
+            f"height:11px;background:{col};border:1px solid #555;{style};vertical-align:-1px'></span> {text}</span>")
+
+
+def legend_html(overlay=None):
+    """One HTML line: fire states (intensity), units, markers, overlay. Same colours in 2D and 3D."""
+    glow = "".join(f"<span style='display:inline-block;width:8px;height:11px;background:rgb{tuple(c)}'></span>"
+                   for c in PALETTE["burning"])
+    parts = [f"<span style='white-space:nowrap;margin-right:12px'>{glow} burning (dark → bright = more intense)</span>",
+             _chip(PALETTE["burned"], "burned"), _chip(PALETTE["suppressed"], "suppressed"),
+             _chip(PALETTE["firebreak"], "firebreak"), _chip(PALETTE["engine"], "engine ■"),
+             _chip(PALETTE["crew"], "crew ◆"), _chip(PALETTE["drone"], "drone ✚"),
+             _chip(PALETTE["failed"], "failed unit ✕"), _chip(PALETTE["new_fire"], "new fire ★"),
+             "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>"]
+    if overlay:
+        parts.append(_chip(tuple(int(v) for v in ramp(0.8)), f"shading = {overlay}"))
+    return "<div style='font-size:12.5px;line-height:1.9;opacity:0.9'>" + "".join(parts) + "</div>"
+
+
+# ---- base map and frames ------------------------------------------------------------------------------
 def hillshade(elev, az=315, alt=45):
     dy, dx = np.gradient(elev, 100.0)
     slope = np.pi / 2 - np.arctan(np.hypot(dx, dy))
@@ -27,13 +100,14 @@ def base_rgb(grid):
         rgb[grid.veg == k] = c
     hs = hillshade(grid.elevation)[..., None]
     rgb = rgb * (0.55 + 0.6 * hs)
-    rgb[grid.road] = (120, 110, 100)
+    rgb[grid.road] = PALETTE["road"]
     return np.clip(rgb, 0, 255)
 
 
 def snapshot(world, extra=None):
     s = dict(step=world.state.step, fire=world.state.fire.copy(), burned=world.burned_ha(),
              heat=world.state.heat.astype(np.float16),      # water still needed per burning cell = intensity
+             contained=world.contained_at,                   # minutes, or None while the fire still spreads
              units=[dict(id=u.id, kind=u.kind, pos=u.pos, load=round(u.load, 1), cap=u.p["capacity"],
                          cooldown=u.cooldown, task=(u.task or {}).get("type", "idle"),
                          failed=bool(getattr(u, "failed", False)),
@@ -63,12 +137,36 @@ def fire_labels(fire, ignition=None):
     return out
 
 
-def frame_rgb(base, fire, layer=None, layer_alpha=0.55):
+def frame_rgb(base, fire, layer=None, layer_alpha=0.55, heat=None):
+    """2D map image: base map, optional 0-1 overlay (purple ramp), fire states; burning cells by intensity."""
     rgb = base.copy()
-    if layer is not None:        # 0-1 overlay in red/yellow
-        L = np.clip(layer, 0, 1)[..., None]
-        heat = np.stack([np.full_like(layer, 255), 220 * (1 - np.clip(layer, 0, 1)), np.zeros_like(layer)], -1)
-        rgb = rgb * (1 - layer_alpha * L) + heat * layer_alpha * L
+    if layer is not None:
+        L = np.clip(np.nan_to_num(np.asarray(layer, float)), 0, 1)[..., None]
+        rgb = rgb * (1 - layer_alpha * L) + ramp(L[..., 0]) * layer_alpha * L
     for k, c in FIRE_RGB.items():
         rgb[fire == k] = c
-    return rgb.astype(np.uint8)
+    if heat is not None:
+        b = fire == BURNING
+        rgb[b] = np.array(PALETTE["burning"], float)[heat_bin(np.asarray(heat, float)[b])]
+    return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+# ---- KPI header -----------------------------------------------------------------------------------------
+ARROWS = "↑↗→↘↓↙←↖"
+
+
+def wind_arrow(wind_from):
+    """Arrow pointing where the wind blows TO (wind_from + 180), north up."""
+    return ARROWS[int(((wind_from + 180) % 360 + 22.5) // 45) % 8]
+
+
+def kpis(fr):
+    """Header numbers for one frame: burned, contained (minutes or None), units active / total, wind."""
+    us = fr["units"]
+    c = fr.get("contained")
+    w = fr.get("weather") or {}
+    return dict(burned_ha=int(fr["burned"]), contained_min=c if c is not None and c <= fr["step"] * 10 else None,
+                units_active=sum(1 for u in us if not u.get("failed") and not u.get("cooldown")),
+                units_total=len(us), units_down=sum(1 for u in us if u.get("failed")),
+                wind_speed=float(w.get("wind_speed", 0.0)), wind_from=float(w.get("wind_from", 0.0)),
+                arrow=wind_arrow(float(w.get("wind_from", 0.0))))

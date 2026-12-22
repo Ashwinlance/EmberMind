@@ -13,9 +13,9 @@ from fireline.agents import default_roster
 from fireline.belief import FogWorld
 from fireline.disrupt import Disruption, apply as disrupt_apply, run_comparison
 from fireline.grid import VEG_NAMES, synthetic_nilgiris
-from fireline.render import base_rgb, fire_labels, frame_rgb, snapshot
+from fireline.render import (PALETTE, UNIT_STYLE, base_rgb, fire_labels, frame_rgb, kpis, legend_html, snapshot,
+                             template)
 from fireline.render3d import terrain_figure, view_3d
-from fireline.sim import BURNED, BURNING, SUPPRESSED
 from fireline.strategy import Robust
 from fireline.world import SCENARIOS, World, scenario_for
 
@@ -51,8 +51,30 @@ def terrain_3d(_g):
     return terrain_figure(_g)      # mesh built once per grid; each step only recolours it
 risk, prob_pack = load_risk(grid)
 BASE = base_rgb(grid)
-UNIT_SYM = {"engine": "square", "crew": "triangle-up", "drone": "x"}
-UNIT_COL = {"engine": "#1f5fff", "crew": "#ffffff", "drone": "#ff00ff"}
+TEMPLATE = template(getattr(st.context.theme, "type", None))     # fireline_light / fireline_dark
+
+
+def show(container, fig, **kw):
+    """Every Plotly chart: our light/dark template (Streamlit's own theme off so the palette stays exact)."""
+    fig.update_layout(template=TEMPLATE)
+    container.plotly_chart(fig, theme=None, **{"width": "stretch", **kw})
+
+
+def legend(container=st, overlay=None):
+    container.markdown(legend_html(overlay), unsafe_allow_html=True)
+
+
+def kpi_header(fr, ref=None, ref_name=""):
+    """Burned · contained · units active / total · wind now, for one frame (delta vs a reference run)."""
+    k = kpis(fr)
+    c = st.columns(4)
+    d = f"{k['burned_ha'] - kpis(ref)['burned_ha']:+d} ha vs {ref_name}" if ref is not None else None
+    c[0].metric("Burned", f"{k['burned_ha']} ha", d, delta_color="inverse")
+    c[1].metric("Contained", "no" if k["contained_min"] is None else f"yes · {k['contained_min']} min")
+    c[2].metric("Units active", f"{k['units_active']} / {k['units_total']}",
+                f"{k['units_down']} down" if k["units_down"] else None, delta_color="inverse")
+    c[3].metric("Wind now", f"{k['arrow']} {k['wind_speed']:.0f} m/s", f"from {k['wind_from']:.0f}°",
+                delta_color="off")
 
 with st.sidebar:
     st.caption(f"Grid: {grid_src} · 64×64 · 100 m cells · 10-min steps")
@@ -94,7 +116,7 @@ def simulate_fog(scn_json, mode, seed, steps):
 
 
 def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=None):
-    img = frame_rgb(BASE, fr["fire"], layer)
+    img = frame_rgb(BASE, fr["fire"], layer, heat=fr.get("heat"))
     fig = px.imshow(img)
     if show_units:
         down = [u for u in fr["units"] if u.get("failed")]
@@ -102,15 +124,15 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=No
             fig.add_trace(go.Scatter(x=[u["pos"][1] for u in down], y=[u["pos"][0] for u in down],
                                      mode="markers+text", text=[f"{u['id']} DOWN" for u in down],
                                      textposition="bottom center", textfont=dict(color="#dddddd", size=10),
-                                     marker=dict(symbol="x", size=13, color="#9a9a9a", line=dict(color="black", width=1)),
+                                     marker=dict(symbol="x", size=13, color=PALETTE["failed"], line=dict(color="black", width=1)),
                                      name="failed", hovertext=[f"{u['id']} failed: out of service" for u in down]))
-        for kind in ("engine", "crew"):
+        for kind in ("engine", "crew", "drone"):
             us = [u for u in fr["units"] if u["kind"] == kind and not u.get("failed")]
             if us:
                 fig.add_trace(go.Scatter(x=[u["pos"][1] for u in us], y=[u["pos"][0] for u in us],
                                          mode="markers+text", text=[u["id"] for u in us], textposition="top center",
                                          textfont=dict(color="white", size=10),
-                                         marker=dict(symbol=UNIT_SYM[kind], size=11, color=UNIT_COL[kind],
+                                         marker=dict(symbol=UNIT_STYLE[kind][0], size=11, color=UNIT_STYLE[kind][1],
                                                      line=dict(color="black", width=1)),
                                          name=kind, hovertext=[f"{u['id']} {u['task']} load {u['load']}/{u['cap']} "
                                                                f"cooldown {u['cooldown']}" for u in us]))
@@ -119,10 +141,8 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=No
                                  marker=dict(symbol=sym, size=14, color=col, line=dict(color="black", width=1))))
     for (lr, lc, txt) in (labels or []):         # fire names (A = first fire, B = new fire)
         fig.add_annotation(x=lc, y=lr, text=f"<b>{txt}</b>", showarrow=False, font=dict(color="white", size=15),
-                           bgcolor="rgba(120,0,0,0.75)")
-    w = fr["weather"]
-    fig.update_layout(title=f"{title} · t={fr['step'] * 10} min · burned {fr['burned']} ha · "
-                            f"wind {w.get('wind_speed', 0):.0f} m/s from {w.get('wind_from', 0):.0f}°",
+                           bgcolor=PALETTE["label_bg"])
+    fig.update_layout(title=f"{title} · t={fr['step'] * 10} min · {fr['burned']} ha",     # wind etc.: KPI header
                       margin=dict(l=0, r=0, t=40, b=0), height=470, showlegend=False,
                       xaxis=dict(visible=False), yaxis=dict(visible=False))
     return fig
@@ -150,10 +170,12 @@ with TAB_SIM:
         b, o = fb[min(i, len(fb) - 1)], fo[min(i, len(fo) - 1)]
         lay = risk if layer_opt.startswith("risk") else None
         with ph.container():
+            kpi_header(o, b, "baseline")
             c1, c2 = st.columns(2)
-            c1.plotly_chart(map_fig(b, lay, "BASELINE (nearest fire)"), width="stretch", key=f"b{i}{time.time()}")
-            c2.plotly_chart(map_fig(o, lay, "OPTIMISED (look-ahead + risk + Hungarian)"),
-                            width="stretch", key=f"o{i}{time.time()}")
+            show(c1, map_fig(b, lay, "BASELINE (nearest fire)"), key=f"b{i}{time.time()}")
+            show(c2, map_fig(o, lay, "OPTIMISED (look-ahead + risk + Hungarian)"), key=f"o{i}{time.time()}")
+            legend(overlay="fire risk (model or rule index)" if lay is not None else None)
+            c1, c2 = st.columns(2)
             c2.markdown("**Latest decisions (why each unit was assigned):**")
             for s_, txt in o["decisions"][-5:]:
                 c2.caption(f"t={s_ * 10} min · {txt}")
@@ -215,10 +237,12 @@ with TAB_CMD:
     lay = None if arr is None else np.where(np.isfinite(arr), 1 - np.clip(arr / 180, 0, 1), 0)
     evs = [e for e in cw.events if e.get("kind") == "disruption"]
     ign = evs[-1]["ignition"] if evs else None
-    c1.plotly_chart(map_fig(fr, lay, "INCIDENT (shading = predicted fire arrival in next 3 h)",
-                            extra_pts=[("new fire", [ign], "star", "#ffe600")] if ign else None,
-                            labels=fire_labels(fr["fire"], ign) if ign else None),
-                    width="stretch", key=f"cmd{cw.state.step}{len(evs)}")
+    with c1:
+        kpi_header(fr)
+    show(c1, map_fig(fr, lay, "INCIDENT (shading = predicted fire arrival in next 3 h)",
+                     extra_pts=[("new fire", [ign], "star", PALETTE["new_fire"])] if ign else None,
+                     labels=fire_labels(fr["fire"], ign) if ign else None), key=f"cmd{cw.state.step}{len(evs)}")
+    legend(c1, "predicted fire arrival within 3 h (darker = sooner)" if lay is not None else None)
     if evs:
         e = evs[-1]
         c1.warning(f"⚡ Disruption at t = {e['t_min']} min: wind {e['wind_before'][0]} m/s from "
@@ -323,17 +347,24 @@ with TAB_WS:
                "30-min SITREP, no multi-fire triage. ADAPTED = new forecast, re-assessed risk, triage (every "
                "dangerous fire gets a unit), pull-backs, immediate re-plan. Star = new fire; grey X = failed unit.")
     names = ["original", "adapted"] + (["baseline"] if show_base else [])
-    star = [("new fire", [ev["ignition"]], "star", "#ffe600")] if ev["ignition"] else None
+    star = [("new fire", [ev["ignition"]], "star", PALETTE["new_fire"])] if ev["ignition"] else None
+    fa_, fo_ = (R[k]["frames"][min(j, len(R[k]["frames"]) - 1)] for k in ("adapted", "original"))
+    st.markdown(f"**ADAPTED** at +{j * 10} min after the disruption")
+    kpi_header(fa_, fo_, "original")
+    frs = {k: R[k]["frames"][min(j, len(R[k]["frames"]) - 1)] for k in names}
     for col, k in zip(st.columns(len(names)), names):
-        fr = R[k]["frames"][min(j, len(R[k]["frames"]) - 1)]
+        fr = frs[k]
         if view == "3D":
             wx = fr["weather"]
-            col.plotly_chart(view_3d(terrain_3d(grid), grid, fr, lay, ev["ignition"], exaggeration=exag,
-                                     title=f"{titles[k]} · +{j * 10} min · wind {wx['wind_speed']:.0f} m/s from "
-                                           f"{wx['wind_from']:.0f}°"), width="stretch", key=f"ws3d{k}")
+            show(col, view_3d(terrain_3d(grid), grid, fr, lay, ev["ignition"], exaggeration=exag,
+                              title=f"{titles[k]} · +{j * 10} min · wind {wx['wind_speed']:.0f} m/s from "
+                                    f"{wx['wind_from']:.0f}°"), key=f"ws3d{k}")
         else:
-            col.plotly_chart(map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr["fire"], ev["ignition"])),
-                             width="stretch", key=f"ws{k}{j}{at}")
+            show(col, map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr["fire"], ev["ignition"])),
+                 key=f"ws{k}{j}{at}")
+    legend(overlay=overlay if lay is not None else None)
+    for col, k in zip(st.columns(len(names)), names):
+        fr = frs[k]
         col.metric("Additional burned since the disruption (ha)", fr["burned"] - res["burned0"])
         if k == "adapted":
             for s_, txt in fr["decisions"][-4:]:
@@ -375,12 +406,11 @@ with TAB_FOG:
     j = st.slider("Step ", 0, len(frames) - 1, len(frames) - 1, key="fstep")
     fr = frames[j]
     c1, c2 = st.columns(2)
-    c1.plotly_chart(map_fig(fr, None, "TRUTH (hidden from the planner)"), width="stretch")
+    show(c1, map_fig(fr, None, "TRUTH (hidden from the planner)"))
     if "belief" in fr:
-        extra = [("drone", [fr["drone"]], "x", "#ff00ff"), ("towers", fr["towers"], "diamond", "#ffd400")]
+        extra = [("drone", [fr["drone"]], *UNIT_STYLE["drone"]), ("towers", fr["towers"], "diamond", PALETTE["tower"])]
         bf = dict(fr, fire=np.where(fr["belief"] > 0.5, 1, np.where(grid.burnable, 0, 4)))
-        c2.plotly_chart(map_fig(bf, fr["belief"], "BELIEF (what Fireline thinks; shading = P(burned))",
-                                extra_pts=extra), width="stretch")
+        show(c2, map_fig(bf, fr["belief"], "BELIEF (what Fireline thinks; shading = P(burned))", extra_pts=extra))
         c2.caption(fr["drone_reason"])
         e = fr["estimate"]
         m1, m2, m3 = st.columns(3)
@@ -403,8 +433,8 @@ with TAB_RES:
     p = Path("reports/comparison.csv")
     if p.exists():
         df = pd.read_csv(p)
-        st.plotly_chart(px.box(df, x="scenario", y="burned_ha", color="strategy", points="all",
-                               title="Burned area per seed (SIMULATED)"), width="stretch")
+        show(st, px.box(df, x="scenario", y="burned_ha", color="strategy", points="all",
+                        color_discrete_map=PALETTE["strategy"], title="Burned area per seed (SIMULATED)"))
     else:
         st.info("Run `python run_all.py` to generate the comparison reports.")
 
@@ -415,9 +445,9 @@ with TAB_MODEL:
     if prob_pack:
         prob, rc = prob_pack
         c1, c2 = st.columns(2)
-        c1.plotly_chart(px.imshow(np.where(grid.burnable, prob, np.nan), color_continuous_scale="YlOrRd",
+        show(c1, px.imshow(np.where(grid.burnable, prob, np.nan), color_continuous_scale="YlOrRd",
                                   title="Ignition probability (dry day) · MODEL OUTPUT"), width="stretch")
-        c2.plotly_chart(px.imshow(np.where(rc >= 0, rc, np.nan), color_continuous_scale="Reds",
+        show(c2, px.imshow(np.where(rc >= 0, rc, np.nan), color_continuous_scale="Reds",
                                   title="Vulnerable regions: 0 low … 3 very high"), width="stretch")
 
 # ---------------- Data ----------------
@@ -426,7 +456,7 @@ with TAB_DATA:
     st.markdown(p.read_text(encoding="utf-8") if p.exists() else "Run `python run_all.py` to process the datasets.")
     lay = st.selectbox("Layer", ["elevation", "slope", "veg", "density", "moisture"])
     arr = getattr(grid, lay)
-    st.plotly_chart(px.imshow(arr, color_continuous_scale="earth" if lay == "elevation" else "Viridis",
+    show(st, px.imshow(arr, color_continuous_scale="earth" if lay == "elevation" else "Viridis",
                               title=f"{lay}" + (" · classes: " + ", ".join(f"{k}={v}" for k, v in VEG_NAMES.items())
                                                 if lay == "veg" else "")), width="stretch")
     mp = Path("data/processed/manifest.json")
