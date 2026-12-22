@@ -32,7 +32,7 @@ CODE = {name: i for i, (name, _) in enumerate(CODES)}
 BURN0, RAMP0 = CODE["burning 0"], CODE["layer 0"]
 N_CODES = len(CODES)
 SCALE = [[stop, f"rgb{tuple(c)}"] for i, (_, c) in enumerate(CODES) for stop in (i / N_CODES, (i + 1) / N_CODES)]
-UNIT_HEIGHT = {"engine": 15.0, "crew": 15.0, "drone": 120.0}      # metres above the ground
+UNIT_HEIGHT = {"engine": 15.0, "crew": 15.0, "team": 15.0, "drone": 120.0}      # metres above the ground
 
 
 def cell_codes(grid, fire, heat=None, layer=None):

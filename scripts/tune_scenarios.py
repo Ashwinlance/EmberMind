@@ -2,7 +2,7 @@
 
 The built-in scenario cells were chosen on the synthetic map. On a real map they may land in a town,
 or the fire may burn out before the 12th-hour disruption. Offline; run after run_all.py has built
-data/processed/grid_stack.npz:
+data/processed/nilgiris/grid_stack.npz:
     python scripts/tune_scenarios.py
 Checks with the optimised planner on seeds 0-5 (a fire "burns" = at least 3 burning cells):
     steady (also strong, wind_shift)  still burning at step 12  (hour 2: default disruption)
@@ -88,9 +88,9 @@ def tune(grid, risk, name, step, tries):
 
 
 def main():
-    grid = current_grid()
+    grid = current_grid("nilgiris")
     if grid.name.startswith("synthetic"):
-        sys.exit("Only the synthetic grid is loaded (no data/processed/grid_stack.npz): nothing to tune.")
+        sys.exit("Only the synthetic grid is loaded (run: python run_all.py --map nilgiris --build): nothing to tune.")
     risk, _ = current_risk(grid)
     out = dict(grid=grid.name, grid_hash=grid.data_hash(), tuned=date.today().isoformat(), scenarios={}, checks={})
 

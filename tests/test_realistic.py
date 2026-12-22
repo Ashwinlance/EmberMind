@@ -84,7 +84,7 @@ def test_photo_and_heights_belong_to_the_simulated_box():
     from fireline.pipeline import current_grid
     info = json.loads((ROOT / "data/raw/open/satellite_box.json").read_text(encoding="utf-8"))
     assert np.allclose(info["bounds"], bounds(load_area()), atol=1e-6)
-    g = current_grid()
+    g = current_grid("nilgiris")
     if g.name != "processed_open_data":
         pytest.skip("the real grid is not built")
     d = R.ground(g, ROOT / "data/raw/open")

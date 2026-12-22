@@ -287,7 +287,7 @@ class Optimised:
         S = np.full((len(units), len(tasks)), -1e6)
         T = np.full((len(units), len(tasks)), np.inf)
         for i, u in enumerate(units):
-            d, _ = travel(world.costs[u.kind], danger, u.pos)
+            d, _ = travel(world.cost(u), danger, u.pos)
             for j, t in enumerate(tasks):
                 r, c = t["r"], t["c"]
                 if t["type"] == "attack":
@@ -471,7 +471,7 @@ class Robust(Optimised):
         C = np.zeros(S.shape)
         held = []
         for i, u in enumerate(units):
-            d, _ = travel(world.costs[u.kind], danger, u.pos)
+            d, _ = travel(world.cost(u), danger, u.pos)
             for j, t in enumerate(tasks):
                 r, c = t["r"], t["c"]
                 if t["type"] == "attack":

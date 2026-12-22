@@ -9,6 +9,9 @@ Time-correct: each burning cell accumulates progress (m) toward each of its 8 ne
 a neighbour ignites when progress >= distance (100 m or 141.4 m). Progress carries over between
 10-min steps, and each step is split into sub-steps so fast fires can cross several cells.
 
+Maps with a spread rule fitted on supplied history (`grid.spread`) use FittedEngine instead: same states, actions
+and calls, but a neighbour catches fire by chance, with the fitted chance per 10-min step. make_engine() picks.
+
 Wind convention: weather["wind_from"] is the direction the wind blows FROM, clockwise from north.
 Fire is pushed toward wind_from + 180.
 """
@@ -31,6 +34,7 @@ BEARING = np.array([(math.degrees(math.atan2(dc, -dr)) + 360) % 360 for dr, dc i
 
 C_WIND = 0.12     # per m/s   (assumed, Alexandridis-style exponential)
 C_SLOPE = 0.05    # per degree (assumed)
+PACE = 2.0        # FittedEngine: with this pace the planner's 1-hour forecast is as large as simulated fires (tested)
 HEAT_PER_LOAD = 300.0   # litres of water needed per kg/m2 of fuel (assumed)
 
 
@@ -187,3 +191,64 @@ class Engine:
         for dr, dc in DIRS:
             has |= nb(unb, dr, dc, False)
         return (st.fire == BURNING) & has
+
+
+class FittedEngine(Engine):
+    """Spread fitted on the organisers' historical_transitions.csv (organisers.fit_spread):
+        p = chance that ONE burning neighbour sets a cell alight within one 10-min step (logistic in fuel density,
+        fuel moisture, slope, wind toward the cell, diagonal). Several burning neighbours act independently.
+    A cell burns for 4 to 7 steps, drawn at random (estimated from CAL01). `noise_sigma` is not used: the chance
+    itself is the randomness. Every step draws whole-map random fields, so two strategies with the same seed meet
+    the same luck."""
+
+    def __init__(self, grid: GridStack, noise_sigma: float = 0.0):
+        super().__init__(grid, noise_sigma)
+        c = self.c = grid.spread
+        self.brk_need = np.ones_like(self.brk_need)          # supplied units treat one cell per step (assumed)
+        fixed = c["intercept"] + c["fuel_density"] * grid.density
+        self.fixed = np.empty((8,) + grid.elevation.shape)
+        for k, (dr, dc) in enumerate(DIRS):
+            dz = nb(grid.elevation, dr, dc, np.nan) - grid.elevation
+            up = np.clip(np.nan_to_num(np.degrees(np.arctan(dz / DIST[k]))), -30, 30)     # history covers +-30 deg
+            self.fixed[k] = nb(fixed, dr, dc, 0.0) + c["slope_deg"] * up + c["diagonal"] * (DIST[k] > 120)
+
+    def rate(self, st: SimState, weather: dict) -> np.ndarray:
+        """(8, H, W) ignitions per 10-min step from each cell toward each neighbour; chance = 1 - exp(-rate)."""
+        p, c = st.params, self.c
+        wet = c["moisture"] * (self.g.moisture + st.wet + p.get("moist_off", 0.0)) / 100      # grid moisture is in %
+        V = float(weather.get("wind_speed", 0.0))
+        wind_to = (float(weather.get("wind_from", 0.0)) + p.get("wind_bias", 0.0) + 180.0) % 360
+        out = np.empty_like(self.fixed)
+        for k, (dr, dc) in enumerate(DIRS):
+            z = self.fixed[k] + nb(wet, dr, dc, 0.0) \
+                + c["wind_toward_target_ms"] * V * math.cos(math.radians(BEARING[k] - wind_to))
+            out[k] = np.where(nb(self.burnable, dr, dc, False), np.logaddexp(0.0, z), 0.0)       # = -ln(1 - p)
+        return out * p.get("ros_mult", 1.0)
+
+    def ros(self, st: SimState, weather: dict, noise: bool = True) -> np.ndarray:
+        """Average speed (m/min) that gives the planner's shortest-path forecast the pace of the real spread."""
+        return self.rate(st, weather) * DIST[:, None, None] / DT_MIN * PACE
+
+    def ignite(self, st, rr, cc, t, ros=None):
+        lo, hi = self.c["burn_steps"]
+        burn = st.rng.integers(lo, hi + 1, st.fire.shape)
+        m = super().ignite(st, rr, cc, t, np.zeros((8,) + st.fire.shape))
+        st.t_out[m] = t + burn[m] * DT_MIN
+        return m
+
+    def step(self, st: SimState, weather: dict, actions=None, noise: bool = True) -> dict:
+        """One 10-minute step in place. noise=False: a cell catches fire once its chance passes one half."""
+        self.apply_actions(st, actions)
+        st.wet = np.minimum(st.wet * 0.97 + 3.0 * float(weather.get("rain_mm", 0.0)), 40.0)
+        rate = self.rate(st, weather) * (st.fire == BURNING)
+        reach = sum(nb(rate[k], -dr, -dc, 0.0) for k, (dr, dc) in enumerate(DIRS))      # from all burning neighbours
+        luck = st.rng.random(st.fire.shape) if noise else 0.5
+        rr, cc = np.nonzero((st.fire == UNBURNED) & (luck < 1 - np.exp(-reach)))
+        st.step += 1
+        self.ignite(st, rr, cc, st.t_min)
+        st.fire[(st.fire == BURNING) & (st.t_out <= st.t_min)] = BURNED
+        return {"step": st.step, "new_ignitions": len(rr), "substeps": 1}
+
+
+def make_engine(grid: GridStack, noise_sigma: float = 0.0) -> Engine:
+    return (FittedEngine if grid.spread else Engine)(grid, noise_sigma)

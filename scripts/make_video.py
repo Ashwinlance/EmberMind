@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from fireline.disrupt import Disruption, run_comparison  # noqa: E402
-from fireline.pipeline import current_grid, current_risk  # noqa: E402
+from fireline.pipeline import MAPS, built_maps, current_grid, current_risk, grid_path, map_of, reports_dir  # noqa: E402
 from fireline.realistic import ground, scene_data, scene_js  # noqa: E402
 
 OUT = Path("reports/video")
@@ -39,6 +39,9 @@ PAIR2 = dict(x=-10, z=-1, tilt=.86, dist=100, turn=.08)
 
 def data_line(grid):
     """'Terrain REAL ... · fuel moisture ASSUMED' from the data manifest (synthetic grid: all ASSUMED)."""
+    if grid.units:
+        return ("Terrain, land cover, fuel, weather and units: organisers' data · spread FITTED on their history · "
+                "one cell treated per step ASSUMED")
     p = Path("data/raw/open_core/open_manifest.json")
     if grid.name != "processed_open_data" or not p.exists():
         return "Terrain, vegetation, weather: ASSUMED (synthetic test grid)"
@@ -56,9 +59,9 @@ def clock(step):
     return f"hour {step // 6}:{(step % 6) * 10:02d}"
 
 
-def seed_summary(case, at):
-    """Original vs adapted over all seeds from reports/wind_shift.csv (None if that report is missing)."""
-    p, g = Path("reports/wind_shift.csv"), Path("data/processed/grid_stack.npz")
+def seed_summary(case, at, name):
+    """Original vs adapted over all seeds from this map's wind_shift.csv (None if that report is missing)."""
+    p, g = reports_dir(name) / "wind_shift.csv", grid_path(name)
     if not p.exists() or (g.exists() and p.stat().st_mtime < g.stat().st_mtime):
         return None                       # missing, or older than the grid (another map's numbers)
     import pandas as pd
@@ -131,10 +134,10 @@ def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, h=720):
                         f"adapted +{a['burned'] - b0} ha")
     add(20, 1, words, (0, n), (PAIR, PAIR2))
     # 5. end card
-    s = seed_summary(case, at)
-    allseeds = (f"All {s['n']} seeds (reports/wind_shift.md): original +{s['orig']:.0f} ha, adapted +{s['adapt']:.0f} ha "
+    s, report = seed_summary(case, at, map_of(grid)), (reports_dir(map_of(grid)) / "wind_shift.md").as_posix()
+    allseeds = (f"All {s['n']} seeds ({report}): original +{s['orig']:.0f} ha, adapted +{s['adapt']:.0f} ha "
                 f"on average; adapted better in {s['better']}, worse in {s['worse']}." if s else
-                "Run python run_all.py for the all-seeds result (reports/wind_shift.md).")
+                f"Run python run_all.py for the all-seeds result ({report}).")
     bars = [[k.upper(), int(R[k]["metrics"]["additional_burned_ha"])] for k in ("original", "adapted", "baseline") if k in R]
     add(4, 1, lambda i: dict(title=f"After the shift: this run (seed {seed})", sub=allseeds, bars=bars), (n, n), (PAIR2, PAIR2))
     return dict(acts=acts, frames=frames, poster=poster, case=case, line=data_line(grid))
@@ -242,13 +245,14 @@ def render(board, path, w, h):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", choices=list(CASES), default="long_burn")
+    ap.add_argument("--map", choices=list(MAPS), default=built_maps()[0])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--quick", action="store_true", help="short 640 x 360 test clip")
     a = ap.parse_args()
     os.chdir(ROOT)                                      # data/ and reports/ paths are relative to the project
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     w, h = (640, 360) if a.quick else (1280, 720)
-    grid = current_grid()
+    grid = current_grid(a.map)
     risk, _ = current_risk(grid)
     print(f"grid: {grid.name} · {data_line(grid)}")
     board = storyboard(grid, a.case, a.seed, risk, a.quick, h)

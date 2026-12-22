@@ -1,10 +1,27 @@
-# Status (updated 22 Dec 2026)
+# Status (updated 22 Dec 2026, phase 1 of the organisers' data)
 
 Study area: **box A, Pykara–Pine Forest–Kadasholai** (centre 11.455 N, 76.655 E; 237 FIRMS fire cell-days,
 95% burnable). Grid `processed_open_data`, hash `702cd385b21f8d36`. All numbers below are **SIMULATED** on
 this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are kept in `reports/synthetic/`.
 
-## Built and tested (68 tests passing)
+**22 Dec: the organisers' data arrived and is now the default map** (phase 1 of 4, see `ROADMAP.md`). The results table
+below is still the second map, Nilgiris open data; its reports moved to `reports/nilgiris/`.
+
+## Organisers' map (phase 1, done)
+| What | Evidence |
+|---|---|
+| Terrain, weather, units and history cleaned and counted; every problem listed | `reports/organisers/data_quality_report.md` |
+| Direction: y grows to the north, checked on CAL01 (log loss 0.097 against 0.160 if it were south) | `test_cal01_fire_and_wind_agree_only_if_y_points_north` |
+| Spread rule fitted on 12,000 supplied pairs, split by scenario: ROC-AUC 0.832 / Brier 0.1164; wind only 0.680 / 0.1481 | `reports/organisers/spread_model.md` |
+| The 6 supplied units with their speed, capacity and cooldown; one cell per step is ASSUMED | 17 tests in `tests/test_organisers.py` |
+| Map selector in the app; caches, reports and risk model kept apart per map | app test; 36 old Nilgiris runs replay exactly |
+
+**Known, for phase 3:** all 6 units leave at minute 0, so on this map both planners usually stop the fire within 60–100 min at
+5–20 ha, and the optimised planner often burns a few ha MORE than the nearest-fire baseline (it cuts firebreaks for a fire
+that is about to be put out). Now and then the baseline loses the fire completely (over 1,200 ha in one of 4 seeds in two
+scenarios). First look only, 4 seeds. The scenarios need a realistic delay before the units leave.
+
+## Nilgiris map: built and tested (85 tests passing in all)
 | Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |
@@ -27,7 +44,7 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
 ## Not built
 - Data setup tab and Comms tab (tasks 2 and 3): skipped. keys.env + scripts and `reports/comms.md` +
   `reports/comms_demo/` cover them; the radio dead-zone layer shows part of the Comms tab's map.
-- The organisers' core data is still not released; the pipeline gives it priority when it arrives.
+- Blackout forecasts from the sensor packets (phase 2) and the experiments on the organisers' map (phase 3).
 
 ## Final check (22 Dec, Wi-Fi off, unzipped package, clean Python environment)
 - 34 of 34 UI checks passed: every tab, Realistic, 2D and 3D, every colour layer, Play, Disrupt now, Replay. The page
@@ -66,4 +83,4 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
 
 ## Datasets (see docs/DATASETS.md)
 DEM ✅ · WorldCover ✅ · OSM ✅ · Open-Meteo weather ✅ · FIRMS ✅ (11,124 detections, 237 cell-days in box A) ·
-organisers' core data ⏳
+organisers' core data ✅ (default map) · Blackout packets: unpacked, not used yet

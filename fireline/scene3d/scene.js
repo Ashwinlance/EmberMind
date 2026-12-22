@@ -147,7 +147,7 @@ const lambert = c => new THREE.MeshLambertMaterial({ color: c });
 function part(geo, color, x, y, z) { const m = new THREE.Mesh(geo, lambert(color)); m.position.set(x, y, z); return m; }
 function unitModel(kind) {                                              // simple vehicles and people, not to scale
   const g = new THREE.Group(), B = (a, b, c) => new THREE.BoxGeometry(a, b, c);
-  if (kind === "engine") {
+  if (kind === "engine" || kind === "team") {
     g.add(part(B(1.25, .5, .62), 0xc4161c, -.12, .48, 0), part(B(.48, .62, .62), 0xd9252b, .74, .54, 0),
       part(B(.06, .28, .52), 0x9fc6de, .99, .66, 0), part(B(1.3, .08, .64), 0xf2f2f2, -.12, .42, 0),
       part(B(.9, .07, .18), 0xb9bec4, -.2, .80, 0), part(B(.16, .1, .5), 0x2f7dff, .70, .90, 0));
@@ -302,7 +302,7 @@ class Pane {
     let o = this.units[id + down]; if (!o) {
       for (const k of [id + 0, id + 1]) if (this.units[k]) this.marks.remove(this.units[k]);
       o = this.units[id + down] = new THREE.Group(); o.userData.body = unitModel(kind); o.add(o.userData.body);
-      const l = label(down ? id + " ✕ DOWN" : id, down ? "rgba(70,70,70,.9)" : { engine: "#1f6fd1", crew: "#f4f4f4", drone: "#8a22c4" }[kind], kind === "crew" && !down ? "#222" : "#fff"); l.scale.multiplyScalar(.82); o.userData.label = l; o.add(l);
+      const l = label(down ? id + " ✕ DOWN" : id, down ? "rgba(70,70,70,.9)" : { engine: "#1f6fd1", team: "#1f6fd1", crew: "#f4f4f4", drone: "#8a22c4" }[kind], kind === "crew" && !down ? "#222" : "#fff"); l.scale.multiplyScalar(.82); o.userData.label = l; o.add(l);
       if (down) o.userData.body.traverse(m => m.material && m.material.color.setScalar(.22));
     }
     if (!o.parent) { for (const k of [id + 0, id + 1]) if (this.units[k]) this.marks.remove(this.units[k]); this.marks.add(o); }

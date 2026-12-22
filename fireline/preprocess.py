@@ -172,7 +172,6 @@ def clean_weather(path, rep, start=None, steps=None):
 
 def run_pipeline(raw="data/raw/core", out="data/processed", reports="reports"):
     raw, out, reports = Path(raw), Path(out), Path(reports)
-    out.mkdir(parents=True, exist_ok=True); reports.mkdir(exist_ok=True)
     rep = Report()
     flags = {k: np.zeros((H, W), np.uint8) for k in ("elevation", "moisture")}
     elev = clean_terrain(raw / "terrain.csv", rep, flags)
@@ -197,21 +196,28 @@ def run_pipeline(raw="data/raw/core", out="data/processed", reports="reports"):
     name = "processed_open_data" if meta else "processed_core"
     gs = GridStack(elev, slope, aspect, veg, density, moist, water, road, base, name=name,
                    area=meta.get("area"))
-    np.savez(out / "grid_stack.npz", elevation=elev, slope=slope, aspect=aspect, veg=veg, density=density,
-             moisture=moist, water=water, road=road, base=np.array(base),
-             flags_elevation=flags["elevation"], flags_moisture=flags["moisture"],
-             meta=np.array(json.dumps(dict(name=name, area=meta.get("area"), raw=str(raw),
-                                           layers=meta.get("layers", {})))))
-    weather.to_csv(out / "weather_10min.csv")
-    assert all(a.shape == (H, W) for a in (elev, slope, veg, density, moist, water, road))
     assert (weather.index.to_series().diff().dropna() == pd.Timedelta("10min")).all()
+    save_map(gs, weather, rep, raw, out, reports, flags, meta.get("layers", {}))
+    return gs, weather, rep
+
+
+def save_map(gs, weather, rep, raw, out, reports, flags, layers):
+    """Write one finished map: grid_stack.npz, weather_10min.csv, manifest.json and the data quality report."""
+    raw, out, reports = Path(raw), Path(out), Path(reports)
+    out.mkdir(parents=True, exist_ok=True); reports.mkdir(parents=True, exist_ok=True)
+    arrays = {k: getattr(gs, k) for k in ("elevation", "slope", "aspect", "veg", "density", "moisture", "water", "road")}
+    assert all(a.shape == (H, W) for a in arrays.values())
+    meta = dict(name=gs.name, area=gs.area, raw=raw.as_posix(), layers=layers, units=gs.units, spread=gs.spread,
+                scenarios=gs.scenarios)
+    np.savez(out / "grid_stack.npz", **arrays, base=np.array(gs.base), flags_elevation=flags["elevation"],
+             flags_moisture=flags["moisture"], meta=np.array(json.dumps(meta)))
+    weather.to_csv(out / "weather_10min.csv")
     manifest = dict(created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     sources={p.name: file_hash(p) for p in sorted(raw.glob("*.csv"))},
                     data_hash=gs.data_hash(), grid=dict(shape=[H, W], cell_m=100, dt_min=10),
-                    fixes=rep.items, crs="grid row/col (replace with dataset CRS)")
+                    layers=layers, fixes=rep.items, crs="grid row/col, row 0 = north")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    write_quality_report(rep, gs, weather, reports / "data_quality_report.md", raw)
-    return gs, weather, rep
+    write_quality_report(rep, gs, weather, reports / "data_quality_report.md", raw, layers)
 
 
 def load_grid_stack(path="data/processed/grid_stack.npz") -> GridStack:
@@ -219,22 +225,25 @@ def load_grid_stack(path="data/processed/grid_stack.npz") -> GridStack:
     meta = json.loads(str(z["meta"])) if "meta" in z else {}
     return GridStack(z["elevation"], z["slope"], z["aspect"], z["veg"], z["density"], z["moisture"],
                      z["water"], z["road"], tuple(int(x) for x in z["base"]),
-                     name=meta.get("name", "processed_core"), area=meta.get("area"))
+                     name=meta.get("name", "processed_core"), area=meta.get("area"), units=meta.get("units"),
+                     spread=meta.get("spread"), scenarios=meta.get("scenarios"))
 
 
-def write_quality_report(rep, gs, weather, path, raw):
-    L = ["# Data quality report", "", "Raw files are never modified. Counts below are fixes applied.", "",
+def write_quality_report(rep, gs, weather, path, raw, layers=None):
+    L = ["# Data quality report", "", f"Map `{gs.name}`. Raw files are never modified. Counts below are the problems "
+         "found and what was done about them (0 = checked, none found).", "",
          "| layer | issue | count | method |", "|---|---|---|---|"]
     L += [f"| {i['layer']} | {i['issue']} | {i['count']} | {i['method']} |" for i in rep.items]
     L += ["", "## Alignment checks", "", "- every spatial layer is 64 x 64: **pass**",
           f"- weather on a 10-minute index: **pass** ({len(weather)} steps)",
           f"- slope range {gs.slope.min():.1f}–{gs.slope.max():.1f} deg, no NaN left: "
           f"**{'pass' if not np.isnan(gs.elevation).any() else 'FAIL'}**"]
+    if layers:
+        L += ["", "## Data sources: real vs assumed", "", "| layer | source |", "|---|---|"]
+        L += [f"| {k} | {v} |" for k, v in layers.items()]
     om = Path(raw) / "open_manifest.json"
     if om.exists():
         m = json.loads(om.read_text(encoding="utf-8"))
-        L += ["", "## Data sources: real vs assumed", "", "| layer | source |", "|---|---|"]
-        L += [f"| {k} | {v} |" for k, v in m["layers"].items()]
         if "scenario" in m:
             L += ["", f"Scenario day: {m['scenario']['date']} ({m['scenario']['kind']})."]
     truth = Path(raw).parent.parent / "synthetic_truth"

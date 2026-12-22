@@ -67,9 +67,9 @@ Every frame says SIMULATED and lists what is REAL and what is ASSUMED.
   disagree is no better than a patrol route (2–2 seeds). Only 4 seeds, one scenario (steady, 8 h).
 - **Radio?** 43% of the box has no radio line of sight; the drone relay cuts mean message delay from 26 to
   2 min (4 seeds). Burned area is the same: units act on their last order.
-- **Did you use our datasets?** No. The organisers' core datasets had not been released when this was built, so every
-  result here uses open data for box A, labelled REAL or ASSUMED. If core files are added to `data/raw/core/`,
-  they take priority.
+- **Did you use our datasets?** Yes: they are the app's default map (terrain, weather, the 6 units, and a spread rule fitted
+  on the history, ROC-AUC 0.832 on scenarios it never saw). The result numbers in this file are still from the second
+  map, open data for box A in the Nilgiris. **Choose "Nilgiris open data" in the sidebar to follow this script.**
 - **Can it run offline?** It is built to: no network calls outside `scripts/fetch_*`, no map tiles or CDN.
 - **Limitations?** Simplified cellular model (no spotting/crowning), assumed fuel/unit parameters,
   smooth reanalysis wind, DEM includes canopy, FIRMS pixels larger than cells, synthetic parts labelled.

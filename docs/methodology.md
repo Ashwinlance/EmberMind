@@ -1,7 +1,8 @@
 # Fireline: methodology, assumptions and limitations
 
 **Status:** working prototype. Every result is a **SIMULATED result from a simplified model, not an operational forecast.**
-Until the organisers' core datasets are released, the grid is built from **open data** for box A, Pykara–Pine
+There are two maps. The **organisers' core data** is the default (section "The organisers' map" below). The **second map**,
+which every result number in this file comes from until the experiments are rerun, is built from **open data** for box A, Pykara–Pine
 Forest–Kadasholai (centre 11.455 N, 76.655 E): Copernicus DEM, ESA WorldCover, OpenStreetMap, Open-Meteo weather
 and NASA FIRMS fire detections (all REAL); fuel moisture, fuel and unit parameters are ASSUMED. The box was picked
 from the FIRMS history (237 fire cell-days, 95% burnable). The tests still use the synthetic stand-in
@@ -11,24 +12,48 @@ from the FIRMS history (237 fire cell-days, 95% burnable). The tests still use t
 
 | Gap | Brief requirement | Where | Evidence |
 |---|---|---|---|
-| G1 | Use the core datasets | `data/raw/core/` → `fireline/preprocess.py` | `data/processed/manifest.json` (source hashes) |
-| G2 | Missing values, duplicates, inconsistent units, mixed formats, features | `preprocess.py`, `model.py` (features) | `reports/data_quality_report.md` |
+| G1 | Use the core datasets | `data/raw/organisers/core_reference/` → `fireline/organisers.py` | `data/processed/organisers/manifest.json` (source hashes), `tests/test_organisers.py` |
+| G2 | Missing values, duplicates, inconsistent units, mixed formats, features | `organisers.py`, `preprocess.py`, `model.py` (features) | `reports/<map>/data_quality_report.md` |
 | G3 | 64 × 64 grid, 100 m, 10-min steps | `grid.py`, `preprocess.py` | alignment checks in the quality report |
 | G4 | Physics-based simulation | `sim.py` | `tests/test_sim.py` (9 behaviour tests) |
 | G5 | Multi-agent units | `agents.py` | `tests/test_agents.py` |
 | G6 | Resource optimisation | `strategy.py` (`Optimised`) | decisions with reasons in the UI |
-| G7 | Baseline vs optimised | `evaluate.py` | `reports/comparison.md`, `reports/ablation.md` |
-| G8 | Predictive AI | `model.py` | `reports/model_metrics.md`, Model tab |
+| G7 | Baseline vs optimised | `evaluate.py` | `reports/<map>/comparison.md`, `ablation.md` |
+| G8 | Predictive AI | `organisers.py` (fitted spread), `model.py` (Nilgiris fire risk) | `reports/organisers/spread_model.md`, `reports/nilgiris/model_metrics.md`, Model tab |
 | G9 | Interactive visualisation | `app.py` | `streamlit run app.py` |
 | G10 | Changing conditions | scripted wind shift / rain, re-plan on event | `wind_shift` and `upslope` (rain) scenarios, test |
-| Headline | Fog of war + learning + active sensing | `belief.py` | `reports/fog_of_war.md`, Fog of war tab |
-| 12th hour | Wind shift: adapt without restart, original vs adapted | `disrupt.py` | `reports/wind_shift.md`, Wind shift tab, `tests/test_disrupt.py` |
+| Headline | Fog of war + learning + active sensing | `belief.py` | `reports/<map>/fog_of_war.md`, Fog of war tab |
+| 12th hour | Wind shift: adapt without restart, original vs adapted | `disrupt.py` | `reports/<map>/wind_shift.md`, Wind shift tab, `tests/test_disrupt.py` |
 
 ## Grid conventions
 64 × 64 cells, 100 m (1 ha each), row 0 = north, col 0 = west. One step = 10 minutes.
 `wind_from` = direction the wind blows **from**, clockwise from north; fire is pushed toward `wind_from + 180` (tested both ways).
 
-## Fire spread (`sim.py`)
+## The organisers' map (`organisers.py`, `sim.FittedEngine`)
+**Cleaning.** Duplicates dropped, feet → m, km/h → m/s, −999 → missing. A wind direction over 360°, a wind over 40 m/s or a
+humidity over 100% is a sensor fault: it is dropped, never "corrected" (400° is not 40°). The supplied core files contain
+none of these three; the Blackout packets do. Missing fuel values take the median of the same land cover. Wind is averaged
+as a vector.
+
+**Spread rule.** Logistic regression on the 12,000 supplied neighbour pairs. Chance that one burning neighbour lights a cell
+within 10 minutes = 1 / (1 + exp(−z)), z = −2.04 + 3.12 · density − 5.17 · moisture + 0.0456 · slope° + 0.1224 · wind toward
+the cell (m/s) − 0.37 if diagonal. Several neighbours act independently. Tested on scenarios the model never saw (5 folds
+by `scenario_id`): ROC-AUC 0.832, PR-AUC 0.576, Brier 0.1164; wind-only rule 0.680 / 0.314 / 0.1481; always the average
+0.500 / 0.197 / 0.1580; boosted trees 0.827 / 0.570 / 0.1174, no better, so the simpler rule is used.
+
+**Burn time.** Not in the history. ESTIMATED from CAL01 (one fire, cutoffs 18, 30, 42): 4 to 7 steps, equally likely.
+
+**Planner forecast.** The planner needs an arrival time, not a chance, so each chance is turned into an equivalent speed.
+One factor (`PACE = 2.0`) was set so that a 1-hour forecast covers as many new cells as the average simulated fire
+(ratio 0.98). It is calibrated on our own simulation, not on real fires.
+
+**Units.** The 6 supplied units with their own speed, capacity (in cells) and cooldown. ASSUMED: one cell attacked or cut
+per 10-minute step, their speed is the same on every slope and land cover (they
+give one speed per unit), and a unit rests where it stands.
+
+**Risk.** The files hold no past ignitions, so the rule-based index is used, never the model trained on the Nilgiris.
+
+## Fire spread on the Nilgiris map (`sim.py`)
 Rate of spread from cell *i* into neighbour *j* (8 neighbours):
 
 ROS = ROS0(fuel_j) · √density_j · η(m_j / mx_j) · exp(0.12 · V · cos θ) · exp(0.05 · slope°) · noise

@@ -58,7 +58,10 @@ class GridStack:
     road: np.ndarray           # bool
     base: tuple                # (r, c) unit base / refill point
     name: str = "grid"
-    area: dict | None = None   # where the grid sits on Earth (None = synthetic test grid)
+    area: dict | None = None   # where the grid sits on Earth (None = no known place)
+    units: list | None = None  # units supplied with the data (None = our assumed engines and crews)
+    spread: dict | None = None     # spread rule fitted on supplied history (None = our physics formula)
+    scenarios: dict | None = None  # scenario values for this map (None = the built-in ones)
 
     @property
     def burnable(self) -> np.ndarray:
@@ -68,11 +71,18 @@ class GridStack:
     def value(self) -> np.ndarray:
         return fuel_map(self.veg, "value")
 
+    @property
+    def veg_names(self) -> dict:
+        """Class names for this map: the organisers' files say forest / grass / shrub / rock."""
+        return {NONE: "rock", GRASS: "grass", SHOLA: "forest", SCRUB: "shrub"} if self.spread else VEG_NAMES
+
     def data_hash(self) -> str:
         h = hashlib.sha256()
         for k in ("elevation", "veg", "density", "moisture", "water", "road"):
             h.update(np.ascontiguousarray(getattr(self, k)).tobytes())
         h.update(json.dumps(list(self.base)).encode())
+        if self.units or self.spread:                       # results depend on them too (older maps keep their hash)
+            h.update(json.dumps([self.units, self.spread], sort_keys=True).encode())
         return h.hexdigest()[:16]
 
 
@@ -143,6 +153,14 @@ def weather_danger(weather: dict) -> float:
     return float(np.clip(idx / 100.0, 0.3, 1.0))
 
 
+def fuel_chance(grid: GridStack) -> np.ndarray:
+    """Fitted chance (0-1) that fire enters each cell from one burning neighbour, no wind, along the cell's own slope."""
+    c = grid.spread
+    z = (c["intercept"] + c["fuel_density"] * grid.density + c["moisture"] * grid.moisture / 100
+         + c["slope_deg"] * np.clip(grid.slope, 0, 30))
+    return 1 / (1 + np.exp(-z))
+
+
 def rule_risk_index(grid: GridStack, weather: dict | None = None) -> np.ndarray:
     """Rule-based risk (0-1) used until the ML model is ready: dryness x fuel x slope.
 
@@ -156,6 +174,8 @@ def rule_risk_index(grid: GridStack, weather: dict | None = None) -> np.ndarray:
     mx = fuel_map(grid.veg, "mx")
     dry = np.clip(1 - grid.moisture / np.maximum(mx, 1e-6), 0, 1)
     r = ros0 * np.sqrt(grid.density) * dry * (1 + grid.slope / 30)
+    if grid.spread:                # spread fitted on supplied history: use it instead of our assumed fuel numbers
+        r = np.where(grid.burnable, fuel_chance(grid), 0.0)
     r = r / (r.max() + 1e-9)       # 0-1 against the no-wind map, so a stronger wind can raise the level
     if weather is not None:
         from .sim import C_WIND

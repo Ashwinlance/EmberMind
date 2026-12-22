@@ -14,23 +14,30 @@ data the app and the tests run on a synthetic terrain.
 
 ```bash
 pip install -r requirements.txt
-python run_all.py          # data -> cleaning -> model -> experiments -> reports (≈3 min; --quick ≈40 s)
+python run_all.py          # data -> cleaning -> model -> experiments -> reports/<map>/ (a few minutes; --quick ≈45 s)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 68 behaviour, constraint, comms, wind-shift, graphics and video tests
+python -m pytest -q        # 85 behaviour, constraint, data, comms, wind-shift, graphics and video tests
 python scripts/make_video.py    # backup demo video -> reports/video/ (≈3 min, needs kaleido + Chrome)
 python scripts/fetch_satellite.py   # once, needs internet: the photo for the Realistic view (already in data/)
 ```
 
-**Study area:** box A, Pykara–Pine Forest–Kadasholai (centre 11.455 N, 76.655 E), picked from the FIRMS fire
-history: 237 fire cell-days, 95% burnable. `data/raw/open/` holds the DEM, WorldCover, OSM, Open-Meteo weather and
-FIRMS files (see `docs/DATASETS.md`); just run `python run_all.py`. Fuel moisture, fuel and unit parameters are ASSUMED.
+**Two maps**, chosen in the app's sidebar:
+1. **Organisers' core data** (default). Unzip `PS1_THE_BLACKOUT_Wind_Shift_Datasets.zip` into `data/raw/organisers/` (so that
+   `data/raw/organisers/core_reference/terrain.csv` exists), then `python run_all.py --build`. The files are not in this
+   repository or in the release. This map uses their terrain, weather and 6 units, and a fire-spread rule fitted on their
+   history: on scenarios it never saw, ROC-AUC 0.832 against 0.680 for a wind-only rule (`reports/organisers/spread_model.md`).
+2. **Nilgiris open data**: `python run_all.py --map nilgiris`.
 
-**Using the organisers' datasets:** put the organisers' core files in `data/raw/core/`, adapt column names in `fireline/preprocess.py` (and `model.py` for the historical ignitions), then rerun `run_all.py`. Core data has priority over the open data, which has priority over the synthetic stand-in (used by the tests).
+The headline results and the v1.0 release are for the **Nilgiris** map. The experiments on the organisers' data come next.
+
+**Nilgiris study area:** box A, Pykara–Pine Forest–Kadasholai (centre 11.455 N, 76.655 E), picked from the FIRMS fire
+history: 237 fire cell-days, 95% burnable. `data/raw/open/` holds the DEM, WorldCover, OSM, Open-Meteo weather and
+FIRMS files (see `docs/DATASETS.md`). Fuel moisture, fuel and unit parameters are ASSUMED.
 
 *EmberMind learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews out of danger,
 tested on real Nilgiris terrain.*
 
-**Headline results (SIMULATED, box A, 10 seeds per scenario):** optimised vs nearest-fire baseline: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
+**Headline results (SIMULATED, Nilgiris map, box A, 10 seeds per scenario):** optimised vs nearest-fire baseline: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
 The 40 runs are the four scenarios where the fire lasts; the two where any plan contains it in 20–40 min are ties.
 12th-hour wind shift: adapted vs original −10% at hour 2 (8/10 seeds). Hour 12 is a tie on burned area; the
 benefit there is a third fewer unit-minutes in danger than "original + new forecast" (77 vs 113). Fog of war
@@ -42,8 +49,9 @@ ROC-AUC (0.870 vs 0.856), logistic regression wins on PR-AUC and Brier. Details 
 |---|---|
 | `fireline/grid.py` | grid conventions, fuel table, synthetic test terrain, rule risk index |
 | `fireline/preprocess.py` | G1–G3: cleaning, units, duplicates, imputation, alignment, quality report |
+| `fireline/organisers.py` | the organisers' files: cleaning, map direction, their 6 units, spread rule fitted on their history |
 | `fireline/model.py` | G8: relative fire-risk ranking (not an accurate probability), baselines, time split |
-| `fireline/sim.py` | G4: physics-based spread engine |
+| `fireline/sim.py` | G4: physics-based spread engine (Nilgiris), fitted spread engine (organisers' map) |
 | `fireline/agents.py` | G5: engines, crews, drone, pathing, capacity, cooldown, safety |
 | `fireline/strategy.py` | G6: baseline and optimised (look-ahead, threat tree, Hungarian, reasons) |
 | `fireline/world.py` | the shared simulation loop, scenarios, metrics, run manifest |

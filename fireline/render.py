@@ -30,6 +30,7 @@ VEG_RGB = {GRASS: PALETTE["grass"], SHOLA: PALETTE["shola"], PLANT: PALETTE["pla
 FIRE_RGB = {BURNING: PALETTE["burning"][2], BURNED: PALETTE["burned"], SUPPRESSED: PALETTE["suppressed"],
             BREAK: PALETTE["firebreak"]}
 UNIT_STYLE = {"engine": ("square", PALETTE["engine"]), "crew": ("diamond", PALETTE["crew"]),
+              "team": ("square", PALETTE["engine"]),            # units supplied with the data
               "drone": ("cross", PALETTE["drone"])}           # same symbols in 2D and 3D
 
 
@@ -69,13 +70,14 @@ def _chip(rgb, text, shape="square"):
             f"height:11px;background:{col};border:1px solid #555;{style};vertical-align:-1px'></span> {text}</span>")
 
 
-def legend_html(overlay=None, view="2D"):
-    """One HTML line: fire states (intensity), units, markers, overlay. Same colours in 2D and 3D; the Realistic view
+def legend_html(overlay=None, view="2D", supplied=False):
+    """`supplied`: the map has the organisers' units (U1, U2, ...) instead of our engines and crews. One HTML line: fire states (intensity), units, markers, overlay. Same colours in 2D and 3D; the Realistic view
     draws the same states as flames, black ground, damp blue-green ground and bare earth."""
     if view == "Realistic":
         parts = [_chip((255, 140, 30), "flames = burning (taller = more intense)"), _chip((25, 22, 20), "black ground = burned"),
                  _chip((38, 100, 96), "blue-green = suppressed"), _chip((158, 132, 100), "bare earth = firebreak"),
-                 _chip(PALETTE["engine"], "E engines"), _chip("#f4f4f4", "C crews"), _chip("#8a22c4", "D drone"),
+                 *([_chip(PALETTE["engine"], "U supplied units")] if supplied else
+                   [_chip(PALETTE["engine"], "E engines"), _chip("#f4f4f4", "C crews")]), _chip("#8a22c4", "D drone"),
                  "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>",
                  _chip(PALETTE["new_fire"], "★ where the new fire started"), "<span style='margin-right:12px'>drag = turn · click, then wheel = zoom · Shift + drag = move</span>"]
         if overlay:
@@ -85,8 +87,9 @@ def legend_html(overlay=None, view="2D"):
                    for c in PALETTE["burning"])
     parts = [f"<span style='white-space:nowrap;margin-right:12px'>{glow} burning (dark → bright = more intense)</span>",
              _chip(PALETTE["burned"], "burned"), _chip(PALETTE["suppressed"], "suppressed"),
-             _chip(PALETTE["firebreak"], "firebreak"), _chip(PALETTE["engine"], "engine ■"),
-             _chip(PALETTE["crew"], "crew ◆"), _chip(PALETTE["drone"], "drone ✚"),
+             _chip(PALETTE["firebreak"], "firebreak"),
+             *([_chip(PALETTE["engine"], "supplied unit ■")] if supplied else
+               [_chip(PALETTE["engine"], "engine ■"), _chip(PALETTE["crew"], "crew ◆")]), _chip(PALETTE["drone"], "drone ✚"),
              _chip(PALETTE["failed"], "failed unit ✕"), _chip(PALETTE["new_fire"], "new fire ★"),
              "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>",
              f"<span style='white-space:nowrap;margin-right:12px'><span style='display:inline-block;width:16px;"
@@ -112,6 +115,7 @@ def base_rgb(grid):
     rgb = np.zeros(grid.veg.shape + (3,))
     for k, c in VEG_RGB.items():
         rgb[grid.veg == k] = c
+    rgb[(grid.veg == NONE) & ~grid.water] = PALETTE["built"]          # rock, built-up or bare ground is not water
     hs = hillshade(grid.elevation)[..., None]
     rgb = rgb * (0.55 + 0.6 * hs)
     rgb[grid.road] = PALETTE["road"]

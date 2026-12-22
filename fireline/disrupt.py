@@ -164,7 +164,7 @@ def apply(world, d: Disruption, adapt=True, plan=None) -> dict:
         for u in world.units:
             if u.kind == "drone" or u.failed or not danger[u.pos]:
                 continue
-            dmin, _ = travel(world.costs[u.kind], danger, u.pos)
+            dmin, _ = travel(world.cost(u), danger, u.pos)
             safe = np.isfinite(dmin) & ~danger & (later >= safety + 30)
             if not safe.any():
                 continue
@@ -313,7 +313,7 @@ def run_comparison(grid, scenario="steady", seed=0, d: Disruption | None = None,
     plan = resolve(w, d)
     fire1_active = bool(w.engine.active_front(w.state).any())
     burned0 = w.burned_ha()
-    logs0 = {k: _log_sum(w.units, k) for k in ("water_l", "dist_m", "active", "retreats")}
+    logs0 = {k: _log_sum(w.units, k) for k in ("water_l", "cells", "dist_m", "active", "retreats")}
     runs = {}
     variants = variants or {}
     for name in ("original", "adapted", "baseline", *variants):
@@ -341,6 +341,7 @@ def run_comparison(grid, scenario="steady", seed=0, d: Disruption | None = None,
                  max_fronts=max(tr["fronts"]) if tr["fronts"] else 0,
                  steps_to_all_tasked=tr["all_tasked"] if tr["all_tasked"] is not None else np.nan,
                  water_l_after=_log_sum(f.units, "water_l") - logs0["water_l"],
+                 cells_after=_log_sum(f.units, "cells") - logs0["cells"],
                  travel_km_after=(_log_sum(f.units, "dist_m") - logs0["dist_m"]) / 1000,
                  unit_h_after=(_log_sum(f.units, "active") - logs0["active"]) / 6,
                  # forced retreats = units caught by fire (proactive pull-backs at the disruption excluded)
@@ -387,15 +388,16 @@ def _paired(g, a, b, col="additional_burned_ha"):
 
 def long_burn_setup(grid, n_active, n):
     """One line, built from the scenario actually used on this grid, so it stays right after re-tuning."""
-    from .grid import VEG_NAMES
-    from .world import nearest_burnable, scenario_for
+    from .world import scenario_for, start_cell
     sc = scenario_for(grid, "long_burn")
-    r, c = nearest_burnable(grid, sc["ignition"])
+    r, c = start_cell(grid, sc)
     ro = dict(dict(n_engines=3, n_crews=3), **sc.get("roster", {}))
+    force = f"only {ro['n_engines']} engine{'s' * (ro['n_engines'] != 1)} + {ro['n_crews']} crew{'s' * (ro['n_crews'] != 1)}"
+    if grid.units:
+        force = f"the {len(grid.units)} supplied units"
     km = 0.1 * float(np.hypot(r - grid.base[0], c - grid.base[1]))
-    return (f"Setup: `long_burn` is a remote fire at row {r}, col {c} ({VEG_NAMES[int(grid.veg[r, c])].lower()}, "
-            f"{km:.1f} km from the base), wind {sc['wind_speed']:g} m/s from {sc['wind_from']:g}°, only "
-            f"{ro['n_engines']} engine{'s' * (ro['n_engines'] != 1)} + {ro['n_crews']} crew{'s' * (ro['n_crews'] != 1)}, "
+    return (f"Setup: `long_burn` is a remote fire at row {r}, col {c} ({grid.veg_names[int(grid.veg[r, c])].lower()}, "
+            f"{km:.1f} km from the base), wind {sc['wind_speed']:g} m/s from {sc['wind_from']:g}°, {force}, "
             "chosen so fire 1 is still burning at hour 12 "
             f"(here {n_active}/{n} seeds). At the disruption the run is copied, so original and adapted face "
             "identical conditions: same fire, weather, failed unit, second fire and random numbers.")

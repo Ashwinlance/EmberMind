@@ -32,7 +32,7 @@ Wevers, J., Cartus, O., Santoro, M., Fritz, S., Lesiv, M., Herold, M., Tsendbaza
 OpenStreetMap, which is made available under the Open Database License (ODbL).
 These files in the zip are made partly from it (roads, water, buildings, villages) and are therefore **also offered under
 the ODbL 1.0**: `data/raw/open_core/vegetation.csv`, `settlement.npy` and `villages.json`, and
-`data/processed/grid_stack.npz`. The fire-risk model in `models/` was trained with distance to OpenStreetMap roads as one
+`data/processed/nilgiris/grid_stack.npz`. The fire-risk model in `models/` was trained with distance to OpenStreetMap roads as one
 of its inputs.
 
 **Open-Meteo.** [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0, from the ERA5 and ERA5-Land
@@ -49,7 +49,8 @@ NASA does not endorse this project.
 AWS). Used for drawing only.
 
 None of these organisations endorses this project. Fuel moisture, fuel and unit parameters are ASSUMED (see
-`docs/methodology.md`). The organisers' core datasets were not released and are not included.
+`docs/methodology.md`). The organisers' datasets came without a licence: they, and every
+file built from them, are not included here and must not be shared without the organisers' permission.
 
 ## Software
 

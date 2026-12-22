@@ -3,7 +3,8 @@
 Movement: terrain-cost shortest paths (Dijkstra on the 8-neighbour grid via scipy csgraph).
 Constraints: speed per terrain, max slope, water / shift capacity, refill or rest cooldown,
 never enter a burning cell, retreat if fire reaches the unit, one task per unit.
-Unit parameters are ASSUMED defaults; replace them with the dataset roster if one is provided.
+Two rosters: our own engines and crews (ASSUMED numbers), or the units supplied with the data (kind "team",
+speed / capacity_cells / cooldown_min from resources.csv). A map with supplied units always uses those.
 """
 from __future__ import annotations
 
@@ -24,6 +25,10 @@ UNIT_TYPES = {
                    cooldown=2, attack_limit=1e9, can_break=False),
     "crew":   dict(road_kmh=4.0, off_kmh=2.5, max_slope=40.0, capacity=48.0, rate=150.0,
                    cooldown=12, attack_limit=300.0, can_break=True),
+    # team: a supplied unit. Speed, capacity (cells) and cooldown come from the file (Unit.spec). ASSUMED: it treats one
+    # cell per 10-min step (puts out a burning cell, or clears a firebreak cell) and rests where it stands.
+    "team":   dict(road_kmh=0.0, off_kmh=0.0, max_slope=90.0, capacity=1.0, rate=1e9,
+                   cooldown=0, attack_limit=1e9, can_break=True),
     # drone: observation only (used by the belief / active-sensing module)
     "drone":  dict(road_kmh=60.0, off_kmh=60.0, max_slope=90.0, capacity=18.0, rate=0.0,
                    cooldown=3, attack_limit=0.0, can_break=False),
@@ -39,6 +44,11 @@ def cell_minutes(grid, kind: str) -> np.ndarray:
     m = np.where(grid.road, 6.0 / p["road_kmh"], off)
     m = np.where(grid.slope > p["max_slope"], np.inf, m)
     return np.where(grid.water & ~grid.road, np.inf, m)
+
+
+def supplied_minutes(grid, m_per_min) -> np.ndarray:
+    """Minutes per cell for a supplied unit: its given speed everywhere (the files give no road or slope effect)."""
+    return np.full(grid.slope.shape, CELL_M / m_per_min)
 
 
 def travel(cost: np.ndarray, blocked: np.ndarray, src):
@@ -81,17 +91,18 @@ class Unit:
     task: dict | None = None
     path: list = field(default_factory=list)
     carry: float = 0.0
+    spec: dict | None = None      # supplied numbers (speed, capacity, cooldown) that replace the UNIT_TYPES ones
     failed: bool = False          # broken down: never moves, acts or gets a task again (12th-hour challenge)
     log: dict = field(default_factory=lambda: dict(dist_m=0.0, water_l=0.0, active=0, idle=0,
-                                                   cool=0, refills=0, retreats=0, breaks=0))
+                                                   cool=0, refills=0, retreats=0, breaks=0, cells=0))
 
     def __post_init__(self):
         if self.load == 0.0:
-            self.load = UNIT_TYPES[self.kind]["capacity"]
+            self.load = self.p["capacity"]
 
     @property
     def p(self):
-        return UNIT_TYPES[self.kind]
+        return {**UNIT_TYPES[self.kind], **(self.spec or {})}
 
     @property
     def free(self):
@@ -113,7 +124,7 @@ class Unit:
         return [world.grid.base]
 
     def _replan_path(self, world):
-        cost = world.costs[self.kind]
+        cost = world.cost(self)
         d, pred = travel(cost, self._blocked(world), self.pos)
         goals = [g for g in self._goal_cells(world) if np.isfinite(d[g])]
         if not goals:
@@ -131,7 +142,7 @@ class Unit:
         if not self.path or self.path[-1] not in goals or world.state.fire[self.path[0]] == BURNING:
             if not self._replan_path(world):
                 return False
-        cost = world.costs[self.kind]
+        cost = world.cost(self)
         budget = DT_MIN + self.carry
         while self.path:
             nxt = self.path[0]
@@ -193,6 +204,7 @@ class Unit:
                     self.log["water_l"] += amt
                     if self.load < self.p["rate"]:
                         self.task = dict(type="refill", reason="water low")
+                self._used_a_cell()
                 return [dict(type="suppress", r=t["r"], c=t["c"], amount=amt, unit=self.id)]
         elif t["type"] == "break":
             if st.fire[t["r"], t["c"]] != UNBURNED:
@@ -200,6 +212,7 @@ class Unit:
                 return []
             if self.move(world):
                 self.log["breaks"] += 1
+                self._used_a_cell()
                 return [dict(type="break", r=t["r"], c=t["c"], amount=1.0, unit=self.id)]
         elif t["type"] in ("observe", "retreat"):
             if self.move(world):
@@ -211,13 +224,23 @@ class Unit:
                 self.log["refills"] += 1
         return []
 
+    def _used_a_cell(self):
+        """Supplied units: capacity counts treated cells; at zero the unit cools down where it stands."""
+        if self.kind != "team":
+            return
+        self.load -= 1
+        self.log["cells"] += 1
+        if self.load <= 0:
+            self.task, self.path, self.cooldown = None, [], self.p["cooldown"]
+            self.log["refills"] += 1
+
     def retreat_if_needed(self, world) -> bool:
         st = world.state
         if self.kind == "drone" or self.failed or st.fire[self.pos] != BURNING:
             return False
         r, c = self.pos
         Hh, Ww = st.fire.shape
-        cost = world.costs[self.kind]
+        cost = world.cost(self)
         opts = [(r + dr, c + dc) for dr, dc in DIRS
                 if 0 <= r + dr < Hh and 0 <= c + dc < Ww and st.fire[r + dr, c + dc] != BURNING
                 and np.isfinite(cost[r + dr, c + dc])]
@@ -232,3 +255,14 @@ def default_roster(base, n_engines=3, n_crews=3):
     us = [Unit(f"E{i+1}", "engine", tuple(base)) for i in range(n_engines)]
     us += [Unit(f"C{i+1}", "crew", tuple(base)) for i in range(n_crews)]
     return us
+
+
+def supplied_roster(units):
+    """The units that came with the data, at their own start cells."""
+    return [Unit(u["id"], "team", tuple(u["pos"]), spec=dict(speed=u["speed"], capacity=u["capacity"],
+                 cooldown=math.ceil(u["cooldown_min"] / DT_MIN))) for u in units]
+
+
+def roster_for(grid, sc=None):
+    """Supplied units if the map has them, else our assumed engines and crews for this scenario."""
+    return supplied_roster(grid.units) if grid.units else default_roster(grid.base, **(sc or {}).get("roster", {}))

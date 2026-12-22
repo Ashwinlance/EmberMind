@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .world import SCENARIOS, World
+from .world import World, scenario_names
 
 METRICS = ["burned_ha", "high_risk_burned_ha", "containment_min", "water_l", "travel_km",
            "unit_active_h", "refills", "retreats", "runtime_s"]
@@ -30,7 +30,7 @@ def replay(grid, manifest: dict, risk=None):
 
 def compare(grid, seeds=10, scenarios=None, strategies=("no_intervention", "baseline", "optimised"),
             risk=None, out_dir="reports", steps=72):
-    scenarios = scenarios or list(SCENARIOS)
+    scenarios = scenarios or scenario_names(grid)
     rows = [run_one(grid, sc, st, s, risk, steps) for sc in scenarios for s in range(seeds) for st in strategies]
     df = pd.DataFrame(rows)
     out = Path(out_dir); out.mkdir(exist_ok=True, parents=True)

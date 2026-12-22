@@ -78,7 +78,8 @@ class Comms:
     def __init__(self, world, relay=True, out_dir=None):
         self.w, self.relay = world, relay
         g = world.grid
-        self.area = g.area or dict(DEFAULT_AREA, name="SYNTHETIC test grid placed at the Ooty test box")
+        self.area = g.area or dict(DEFAULT_AREA, name="organisers' grid, real place not given: drawn at the Ooty test box"
+                                   if g.spread else "SYNTHETIC test grid placed at the Ooty test box")
         self.cp = tuple(g.base)                                     # command post at the unit base
         self.towers, self.villages, self.settlement = self._places(g)
         self.coverage = radio_coverage(g, self.cp, self.towers)
@@ -111,8 +112,8 @@ class Comms:
             t2 = max(cand, key=lambda x: (x[0] - t1[0]) ** 2 + (x[1] - t1[1]) ** 2)
             towers = [t1, t2]
         if not vill:            # ASSUMED settlements for the synthetic grid
-            vill = [dict(name="Settlement A (synthetic)", cell=(20, 40)),
-                    dict(name="Settlement B (synthetic)", cell=(40, 52))]
+            vill = [dict(name="Settlement A (invented for the exercise)", cell=(20, 40)),
+                    dict(name="Settlement B (invented for the exercise)", cell=(40, 52))]
         return towers, vill, settle
 
     # ------------------------------------------------------------ messaging
@@ -265,12 +266,13 @@ class Comms:
             self.send("Planner (AI)", CMD, "approval_needed", f"{held} low-confidence decision(s) held for "
                       "commander approval; drone asked to verify.", priority=URGENT)
         f["held"] = held
-        engines = [u for u in w.units if u.kind == "engine"]
+        engines = [u for u in w.units if u.kind in ("engine", "team")]
         if engines and all(u.cooldown or (u.task or {}).get("type") == "refill" for u in engines):
             if not f["resources"]:
                 f["resources"] = True
-                self.send(CMD, AUTH, "resource_request", "All engines refilling at once: water supply is the "
-                          "bottleneck. Requesting a water tender.", priority=URGENT, escalation=True)
+                self.send(CMD, AUTH, "resource_request", "All units are cooling down at once: no one can work. "
+                          "Requesting reinforcements." if engines[0].kind == "team" else "All engines refilling at "
+                          "once: water supply is the bottleneck. Requesting a water tender.", priority=URGENT, escalation=True)
         else:
             f["resources"] = False
         # evacuation advisories: predicted arrival within 60 min at a settlement

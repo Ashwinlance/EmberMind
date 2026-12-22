@@ -9,9 +9,9 @@ from collections import deque
 
 import numpy as np
 
-from .agents import cell_minutes, default_roster
+from .agents import cell_minutes, roster_for, supplied_minutes
 from .grid import GRASS, rule_risk_index
-from .sim import BURNED, BURNING, SUPPRESSED, Engine
+from .sim import BURNED, BURNING, SUPPRESSED, make_engine
 from .strategy import STRATEGIES
 
 TRAIL = 6                         # positions kept per unit for the map trails
@@ -38,13 +38,24 @@ def scenario_for(grid, name, path=REAL_SCENARIOS):
     grid, scripts/tune_scenarios.py re-picks ignition / wind / roster so the fire is still burning when
     the disruption hits. Those overrides apply only to the exact grid they were tuned on (data hash)."""
     from pathlib import Path
-    sc = dict(SCENARIOS[name])
+    own = (grid.scenarios or {}).get(name)              # maps built from supplied data bring their own values
+    if own is None and name not in SCENARIOS:
+        raise KeyError(f"no scenario {name!r} for the map {grid.name!r}")
+    sc = {**SCENARIOS.get(name, dict(events=[])), **(own or {})}
     if Path(path).exists():
         d = json.loads(Path(path).read_text(encoding="utf-8"))
         if d.get("grid_hash") == grid.data_hash():
             for k, v in d.get("scenarios", {}).get(name, {}).items():
                 sc[k] = tuple(v) if k == "ignition" else v
     return sc
+
+
+def scenario_names(grid):
+    """Scenarios this map can run: its own if it brings any, else the built-in ones
+    (`real_day` is a Nilgiris day, so only the open-data map offers it)."""
+    if grid.scenarios:
+        return list(grid.scenarios)
+    return [k for k in SCENARIOS if k != "real_day" or grid.name == "processed_open_data"]
 
 
 def load_real_scenario(path="configs/real_scenario.json"):
@@ -96,6 +107,13 @@ def nearest_burnable(grid, rc):
     raise ValueError("no burnable cell in the grid")
 
 
+def start_cell(grid, sc):
+    """Where the fire starts. A supplied ignition cell is used exactly; our own scenario cells are only a rough
+    place and move to the nearest continuous fuel."""
+    rc = tuple(int(x) for x in sc["ignition"])
+    return rc if grid.scenarios and grid.burnable[rc] else nearest_burnable(grid, rc)
+
+
 class World:
     def __init__(self, grid, scenario="steady", strategy="optimised", seed=0, steps=72,
                  noise_sigma=0.2, risk=None, ignition=None, roster=None):
@@ -103,11 +121,11 @@ class World:
         self.sc_name = scenario
         self.sc = scenario_for(grid, scenario) if isinstance(scenario, str) else scenario
         self.steps, self.seed = steps, seed
-        self.engine = Engine(grid, noise_sigma=noise_sigma)
-        self.ignition = ignition or nearest_burnable(grid, self.sc["ignition"])
+        self.engine = make_engine(grid, noise_sigma)
+        self.ignition = ignition or start_cell(grid, self.sc)
         self.state = self.engine.init_state([self.ignition], seed=seed)
         self.weather = make_weather(self.sc, steps)
-        self.units = roster if roster is not None else default_roster(grid.base, **self.sc.get("roster", {}))
+        self.units = roster if roster is not None else roster_for(grid, self.sc)
         self.start_roster = [(u.id, u.kind, [int(x) for x in u.pos]) for u in self.units]
         self.costs = {k: cell_minutes(grid, k) for k in ("engine", "crew", "drone")}
         self.risk = rule_risk_index(grid) if risk is None else risk
@@ -124,6 +142,14 @@ class World:
         self.burned_curve = []
         self.runtime = 0.0
         self.trails = {u.id: deque([tuple(u.pos)], maxlen=TRAIL) for u in self.units}   # last positions, drawn
+
+    def cost(self, unit):
+        """Minutes per cell for this unit. Supplied units each have their own speed."""
+        if unit.spec is None:
+            return self.costs[unit.kind]
+        if unit.id not in self.costs:
+            self.costs[unit.id] = supplied_minutes(self.grid, unit.spec["speed"])
+        return self.costs[unit.id]
 
     @property
     def weather_now(self):
@@ -223,6 +249,7 @@ class World:
                     containment_min=self.contained_at if self.contained_at is not None else np.nan,
                     contained=self.contained_at is not None,
                     water_l=sum(l["water_l"] for l in L),
+                    cells_treated=sum(l["cells"] for l in L),     # supplied units: capacity is counted in cells
                     travel_km=sum(l["dist_m"] for l in L) / 1000,
                     unit_active_h=sum(l["active"] for l in L) / 6,
                     refills=sum(l["refills"] for l in L),

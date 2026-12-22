@@ -15,6 +15,14 @@ Play/cameras/3D in other tabs → remaining layers.
 | 2 | ~~Data setup tab~~: skipped (keys.env + scripts instead) | `specs/02_data_setup_automation.md` | 1 h | skipped |
 | 3 | ~~Comms tab in UI~~: skipped (reports/comms.md + comms_demo/ instead) | `specs/03_comms_ui.md` | 45 min | skipped |
 
+## Organisers' data (arrived 22 Dec 2026; each phase needs Lance's "build")
+| Phase | What | Done |
+|---|---|---|
+| 1 | Core data as the default map, Nilgiris second; cleaning, direction check, 6 supplied units, fitted spread | ☑ 22 Dec (`organisers.py`, 17 tests) |
+| 2 | Blackout: burning and affected cells at 5 cutoffs, +3 and +6 forecasts, no leakage | needs the Blackout PDF and the export format |
+| 3 | Rerun every report on the organisers' map; replace the numbers in the app, README, DEMO and video | give the units a realistic delay first |
+| 4 | `SUBMISSION.md`, slides, video; then file list → OK → push → fresh clone | |
+
 Hard rules: tests green after every task · commit after every task.
 
 ## Task 4 details: run_all.py

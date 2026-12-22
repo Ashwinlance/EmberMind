@@ -1,7 +1,6 @@
 """EmberMind UI. Run:  streamlit run app.py   (works with Wi-Fi off: no CDN, no map tiles)."""
 import json
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -9,10 +8,11 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from fireline.agents import default_roster
+from fireline.agents import roster_for
 from fireline.belief import FogWorld
 from fireline.disrupt import Disruption, apply as disrupt_apply, run_comparison
-from fireline.grid import VEG_NAMES, synthetic_nilgiris
+from fireline.grid import GridStack
+from fireline.pipeline import MAPS, built_maps, current_grid, grid_path, reports_dir, risk_map
 from fireline.sim import BURNED, BURNING, SUPPRESSED
 from fireline.comms import radio_coverage
 from fireline.realistic import ground, scene_data, show_scene
@@ -20,7 +20,7 @@ from fireline.render import (PALETTE, UNIT_STYLE, arrival_layer, base_rgb, fire_
                              legend_html, snapshot, template, trail_xy)
 from fireline.render3d import CAMERA_NAMES, animate_3d, terrain_figure, view_3d
 from fireline.strategy import Robust
-from fireline.world import SCENARIOS, World, scenario_for
+from fireline.world import World, scenario_for, scenario_names
 
 st.set_page_config(page_title="EmberMind", layout="wide")
 st.markdown("<div style='background:#7a1f00;color:white;padding:6px 12px;border-radius:6px;font-weight:600'>"
@@ -30,36 +30,34 @@ st.title("🔥 EmberMind: wildfire simulation & containment intelligence")
 st.caption("Mission 01: The Fireline, Ooty Hacks")
 
 
-@st.cache_resource
-def load_grid():
-    p = Path("data/processed/grid_stack.npz")
-    if p.exists():
-        from fireline.preprocess import load_grid_stack
-        g = load_grid_stack()
-        return g, ("OPEN DATA (WorldCover, OSM, ...; see Data tab)" if g.name == "processed_open_data"
-                   else "processed core datasets")
-    return synthetic_nilgiris(), "SYNTHETIC Nilgiris test grid"
+BY_MAP = {GridStack: GridStack.data_hash}      # every cache below is kept per map, so two maps never mix
 
 
 @st.cache_resource
-def load_risk(_g):
-    from fireline.pipeline import current_risk
-    return current_risk(_g)
+def load_grid(name, built):            # `built`: when the file was written, so a rebuilt map is read again
+    return current_grid(name)
 
 
-grid, grid_src = load_grid()
+@st.cache_resource(hash_funcs=BY_MAP)
+def load_risk(g):
+    return risk_map(g)
 
 
-@st.cache_resource
-def terrain_3d(_g):
-    return terrain_figure(_g)      # mesh built once per grid; each step only recolours it
+@st.cache_resource(hash_funcs=BY_MAP)
+def terrain_3d(g):
+    return terrain_figure(g)       # mesh built once per grid; each step only recolours it
 
 
-@st.cache_resource
-def realistic_ground(_g):
-    return ground(_g)              # real heights + satellite photo, read from disk once
+@st.cache_resource(hash_funcs=BY_MAP)
+def realistic_ground(g):
+    return ground(g)               # heights + satellite photo (or painted ground), prepared once
 
 
+map_name = st.sidebar.selectbox("Map", built_maps(), format_func=MAPS.get, key="map",
+                                help="Run `python run_all.py` to build the maps whose data is on this computer.")
+REPORTS = reports_dir(map_name)                 # each map has its own reports
+_p = grid_path(map_name)
+grid = load_grid(map_name, _p.stat().st_mtime if _p.exists() else 0)
 risk, prob_pack = load_risk(grid)
 BASE = base_rgb(grid)
 TEMPLATE = template(getattr(st.context.theme, "type", None))     # fireline_light / fireline_dark
@@ -76,8 +74,8 @@ def view_controls(key, play=True):
     "Realistic" has its own Play, time slider and cameras inside the picture."""
     v = st.columns([1.5, 1.1, 1.7, 1.1])
     view = v[0].radio("View", ["Realistic", "3D", "2D"], horizontal=True, key=f"{key}_view",
-                      help="Same simulation in every view. Realistic: satellite photo on the real terrain. "
-                           "3D and 2D: plain colours, exact cells.")
+                      help="Same simulation in every view. Realistic: the terrain with a satellite photo, or painted "
+                           "from the land cover where there is no photo. 3D and 2D: plain colours, exact cells.")
     if view != "3D":
         return view, "oblique", 2.5, False
     cam = v[1].selectbox("Camera", CAMERA_NAMES, key=f"{key}_cam")
@@ -87,9 +85,9 @@ def view_controls(key, play=True):
     return view, cam, exag, anim
 
 
-@st.cache_resource
-def dead_zones(_g):
-    return np.where(radio_coverage(_g), 0.0, 0.6)       # 0.6 on cells with no radio line of sight
+@st.cache_resource(hash_funcs=BY_MAP)
+def dead_zones(g):
+    return np.where(radio_coverage(g), 0.0, 0.6)       # 0.6 on cells with no radio line of sight
 
 
 def pick_layer(container, key, options, horizontal=True, extra=None):
@@ -99,7 +97,8 @@ def pick_layer(container, key, options, horizontal=True, extra=None):
     if extra and name in extra:
         return extra[name]
     if name.startswith("fire risk"):
-        return risk, "relative fire-risk ranking, not a probability (model blended with the rule index)"
+        return risk, "relative fire-risk ranking, not a probability " + (
+            "(model blended with the rule index)" if prob_pack else "(rule-based index, no trained model on this map)")
     if name.startswith("predicted arrival"):
         return arrival_layer, "predicted fire arrival within 3 h (darker = sooner; the planner's own forecast)"
     if name.startswith("radio"):
@@ -116,7 +115,7 @@ def line_fig(df, x_label, y_label, title=None, height=300):
 
 
 def legend(container=st, overlay=None, view="2D"):
-    container.markdown(legend_html(overlay, view), unsafe_allow_html=True)
+    container.markdown(legend_html(overlay, view, supplied=bool(grid.units)), unsafe_allow_html=True)
 
 
 def kpi_header(fr, ref=None, ref_name=""):
@@ -133,24 +132,32 @@ def kpi_header(fr, ref=None, ref_name=""):
                 delta_color="off")
 
 with st.sidebar:
-    st.caption(f"Grid: {grid_src} · 64×64 · 100 m cells · 10-min steps")
-    sc_name = st.selectbox("Scenario", list(SCENARIOS), index=0)
+    st.caption(f"Grid: {MAPS[map_name]} · 64×64 · 100 m cells · 10-min steps")
+    sc_name = st.selectbox("Scenario", scenario_names(grid), index=0)
     sc = scenario_for(grid, sc_name)              # real-grid overrides when tuned for this grid
     r = st.number_input("Ignition row", 0, 63, sc["ignition"][0])
     c = st.number_input("Ignition col", 0, 63, sc["ignition"][1])
-    ws = st.slider("Wind speed (m/s)", 0.0, 15.0, float(sc["wind_speed"]), 0.5)
-    wf = st.slider("Wind FROM (deg, clockwise from north)", 0, 359, int(sc["wind_from"]))
-    shift = st.checkbox("Script a mid-run wind shift", value=bool(sc["events"]))
-    events = []
-    if shift:
-        es = st.slider("Shift at step", 1, 71, 12)
-        ef = st.slider("New wind FROM", 0, 359, 200)
-        ev = st.slider("New wind speed", 0.0, 15.0, 7.0, 0.5)
-        events = [dict(step=es, wind_from=float(ef), wind_speed=ev)]
+    hourly = len(sc["events"]) > 2 and st.checkbox("Follow the hourly weather of this day", value=True)
+    ws = st.slider("Wind speed (m/s)", 0.0, 15.0, float(sc["wind_speed"]), 0.1, disabled=hourly)
+    wf = st.slider("Wind FROM (deg, clockwise from north)", 0, 359, int(sc["wind_from"]), disabled=hourly)
+    if hourly:
+        ws, wf, events = float(sc["wind_speed"]), float(sc["wind_from"]), sc["events"]
+    else:
+        turns = [e for e in sc["events"] if "wind_from" in e]
+        first = turns[0] if turns else dict(step=12, wind_from=200, wind_speed=7.0)
+        events = [e for e in sc["events"] if "wind_from" not in e]        # rain stays as the scenario has it
+        if st.checkbox("Script a mid-run wind shift", value=bool(turns)):
+            es = st.slider("Shift at step", 1, 71, max(1, min(71, int(first["step"]))))
+            ef = st.slider("New wind FROM", 0, 359, int(first["wind_from"]))
+            ev = st.slider("New wind speed", 0.0, 15.0, float(first["wind_speed"]), 0.1)
+            events = [*events, dict(step=es, wind_from=float(ef), wind_speed=ev)]
     seed = st.number_input("Seed", 0, 999, 0)
     steps = st.slider("Horizon (steps of 10 min)", 12, 144, 72, 6)
     scenario = dict(ignition=(int(r), int(c)), wind_speed=ws, wind_from=float(wf), events=events,
                     roster=sc.get("roster", {}))
+    if grid.units:
+        st.caption("Data: terrain, weather, units and spread history supplied by the Ooty Hacks organisers. "
+                   "What is real, fitted or assumed: Data tab.")
     if grid.name == "processed_open_data":        # credits the data licences ask for (DATA_LICENCES.md)
         st.caption("Data: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL) · © ESA "
                    "WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA "
@@ -159,8 +166,8 @@ with st.sidebar:
                    "2014-2018 · photo: contains modified Copernicus Sentinel data 2026 · details: DATA_LICENCES.md")
 
 
-@st.cache_data(show_spinner="Simulating...")
-def simulate(scn_json, strategy, seed, steps):
+@st.cache_data(show_spinner="Simulating...", hash_funcs=BY_MAP)
+def simulate(grid, scn_json, strategy, seed, steps):
     scn = json.loads(scn_json)
     w = World(grid, scn, strategy, seed=seed, steps=steps, risk=risk,
               ignition=tuple(scn["ignition"]) if grid.burnable[tuple(scn["ignition"])] else None)
@@ -169,8 +176,8 @@ def simulate(scn_json, strategy, seed, steps):
     return w.frames, w.metrics(), w.manifest()
 
 
-@st.cache_data(show_spinner="Running fog-of-war simulation...")
-def simulate_fog(scn_json, mode, seed, steps):
+@st.cache_data(show_spinner="Running fog-of-war simulation...", hash_funcs=BY_MAP)
+def simulate_fog(grid, scn_json, mode, seed, steps):
     scn = json.loads(scn_json)
     w = FogWorld(grid, scn, mode, seed=seed, steps=steps, risk=risk)
     w.run(record=True)
@@ -197,7 +204,7 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=No
                                      textposition="bottom center", textfont=dict(color="#dddddd", size=10),
                                      marker=dict(symbol="x", size=13, color=PALETTE["failed"], line=dict(color="black", width=1)),
                                      name="failed", hovertext=[f"{u['id']} failed: out of service" for u in down]))
-        for kind in ("engine", "crew", "drone"):
+        for kind in ("engine", "crew", "team", "drone"):
             us = [u for u in fr["units"] if u["kind"] == kind and not u.get("failed")]
             if us:
                 fig.add_trace(go.Scatter(x=[u["pos"][1] for u in us], y=[u["pos"][0] for u in us],
@@ -226,9 +233,9 @@ TAB_SIM, TAB_CMD, TAB_WS, TAB_FOG, TAB_RES, TAB_MODEL, TAB_DATA, TAB_REPLAY = ta
 # ---------------- Simulation ----------------
 with TAB_SIM:
     key = json.dumps(scenario)
-    fb, mb, manb = simulate(key, "baseline", int(seed), steps)
-    fo, mo, mano = simulate(key, "optimised", int(seed), steps)
-    _, mn, _ = simulate(key, "no_intervention", int(seed), steps)
+    fb, mb, manb = simulate(grid, key, "baseline", int(seed), steps)
+    fo, mo, mano = simulate(grid, key, "optimised", int(seed), steps)
+    _, mn, _ = simulate(grid, key, "no_intervention", int(seed), steps)
     n = max(len(fb), len(fo))
     cA, cB = st.columns([3, 1])
     with cB:
@@ -279,8 +286,9 @@ with TAB_SIM:
         draw(k)
     st.subheader("Measured (this run, SIMULATED)")
     cols = st.columns(6)
+    used = ("Cells treated", "cells_treated") if grid.units else ("Water L", "water_l")
     for col, (lab, kk) in zip(cols, [("Burned ha", "burned_ha"), ("High-risk ha", "high_risk_burned_ha"),
-                                     ("Contained at (min)", "containment_min"), ("Water L", "water_l"),
+                                     ("Contained at (min)", "containment_min"), used,
                                      ("Travel km", "travel_km"), ("Unit-hours", "unit_active_h")]):
         col.metric(lab, f"{mo[kk]:.0f}" if pd.notna(mo[kk]) else "not contained",
                    delta=f"{mo[kk] - mb[kk]:+.0f} vs baseline" if pd.notna(mo[kk]) and pd.notna(mb[kk]) else None,
@@ -300,7 +308,7 @@ with TAB_CMD:
                 "**held** for you (and the drone is asked to check). Direct attack on visible fire always runs. "
                 "Every decision, yours or the AI's, goes into the audit log.")
     manual = st.toggle("Hold medium-confidence (50-89%) firebreaks for my approval too", value=True)
-    key_now = json.dumps([scenario, int(seed), steps, manual])
+    key_now = json.dumps([map_name, scenario, int(seed), steps, manual])
     if st.button("Start / restart incident") or st.session_state.get("cmd_key") != key_now:
         strat = Robust(commander="manual" if manual else "auto")
         cw = World(grid, scenario, strat, seed=int(seed), steps=steps, risk=risk,
@@ -313,7 +321,7 @@ with TAB_CMD:
     n_adv = 1 if b1.button("▶ +10 min") else 6 if b2.button("⏩ +1 hour") else 0
     if b3.button("⏭ to the end"):
         n_adv = steps
-    if b4.button("⚡ Disrupt now (12th-hour)", help="Wind reverses and speeds up ×1.8, the busiest engine "
+    if b4.button("⚡ Disrupt now (12th-hour)", help="Wind reverses and speeds up ×1.8, the busiest unit "
                  "fails, a second fire starts. Applied to THIS running incident: no restart."):
         disrupt_apply(cw, Disruption(at_step=cw.state.step))
     for _ in range(n_adv):
@@ -374,14 +382,15 @@ with TAB_CMD:
 # ---------------- Wind shift (12th-hour challenge) ----------------
 _lb = scenario_for(grid, "long_burn").get("roster", {})
 _ne, _nc = _lb.get("n_engines", 2), _lb.get("n_crews", 2)
+_force = f"the {len(grid.units)} supplied units" if grid.units else \
+    f"{_ne} engine{'s' * (_ne != 1)} + {_nc} crew{'s' * (_nc != 1)}"
 WS_CASES = {"steady: disrupt at hour 2 (fire 1 still burning)": ("steady", 12),
-            f"long_burn: disrupt at hour 12 (remote fire, {_ne} engine{'s' * (_ne != 1)} + "
-            f"{_nc} crew{'s' * (_nc != 1)})": ("long_burn", 72),
+            f"long_burn: disrupt at hour 12 (remote fire, {_force})": ("long_burn", 72),
             "sidebar scenario": (None, 12)}
 
 
-@st.cache_data(show_spinner="Running original vs adapted after the disruption...")
-def ws_run(scn_json, seed, at, rev, spd, fail, ign_json):
+@st.cache_data(show_spinner="Running original vs adapted after the disruption...", hash_funcs=BY_MAP)
+def ws_run(grid, scn_json, seed, at, rev, spd, fail, ign_json):
     ign = json.loads(ign_json)
     d = Disruption(at_step=at, reverse_wind=rev, speed_factor=spd, fail_unit=fail,
                    second_ignition=tuple(ign) if isinstance(ign, list) else ign)
@@ -407,15 +416,15 @@ with TAB_WS:
     rev = cB.checkbox("Reverse the wind (+180°)", value=True)
     spd = cB.slider("Wind speed ×", 1.0, 3.0, 1.8, 0.1)
     sc_arg = sc_key or scenario
-    ids = [u.id for u in default_roster(grid.base, **(scenario_for(grid, sc_key) if sc_key else scenario).get("roster", {}))]
-    fail = cC.selectbox("Failed unit", ["auto", "none", *ids], help="auto = the engine on the most valuable task")
+    ids = [u.id for u in roster_for(grid, scenario_for(grid, sc_key) if sc_key else scenario)]
+    fail = cC.selectbox("Failed unit", ["auto", "none", *ids], help="auto = the unit on the most valuable task (an engine if there is one)")
     ign_mode = cC.selectbox("Second ignition", ["auto", "none", "pick a cell"],
                             help="auto = highest-risk cell at least 15 cells from fire 1")
     ign = "auto" if ign_mode == "auto" else None
     if ign_mode == "pick a cell":
         p1, p2 = cC.columns(2)
         ign = [int(p1.number_input("row", 0, 63, 40, key="ws_r")), int(p2.number_input("col", 0, 63, 54, key="ws_c"))]
-    res = ws_run(json.dumps(sc_arg), int(seed), int(at), rev, float(spd), None if fail == "none" else fail,
+    res = ws_run(grid, json.dumps(sc_arg), int(seed), int(at), rev, float(spd), None if fail == "none" else fail,
                  json.dumps(ign))
     R, ev = res["runs"], res["runs"]["adapted"]["event"]
     m = st.columns(3) + st.columns(3)
@@ -484,6 +493,7 @@ with TAB_WS:
             ("Containment effectiveness", "contained after (min)", "contained_after_min", 0),
             ("Coordination", "first unit at fire B (min)", "first_unit_at_fire_b_min", 0),
             ("Coordination", "fire-steps with a unit within 300 m (%)", "front_cover_pct", 0),
+            ("Resource efficiency", "cells treated after", "cells_after", 0) if grid.units else
             ("Resource efficiency", "water used after (L)", "water_l_after", 0),
             ("Resource efficiency", "travel after (km)", "travel_km_after", 1),
             ("Resource efficiency", "unit-hours after", "unit_h_after", 1),
@@ -494,7 +504,7 @@ with TAB_WS:
     st.dataframe(pd.DataFrame({k: [fmt(R[k]["metrics"][key], nd) for _, _, key, nd in rows] for k in R},
                               index=[f"{a}: {b}" for a, b, _, _ in rows]), width="stretch")
     st.caption("SIMULATED result for one seed. The multi-seed report with win rates, losing seeds and the "
-               "ablation is in the Results tab (reports/wind_shift.md).")
+               f"ablation is in the Results tab ({(REPORTS / 'wind_shift.md').as_posix()}).")
 
 # ---------------- Fog of war ----------------
 with TAB_FOG:
@@ -507,7 +517,7 @@ with TAB_FOG:
                                                fog_patrol="Fog + learning + patrol drone",
                                                fog_static="Fog, no learning", perfect="Perfect information")[m])
     fsteps = min(steps, 48)
-    frames, hist, burned = simulate_fog(json.dumps(scenario), mode, int(seed), fsteps)
+    frames, hist, burned = simulate_fog(grid, json.dumps(scenario), mode, int(seed), fsteps)
     j = st.slider("Step ", 0, len(frames) - 1, len(frames) - 1, key="fstep")
     fr = frames[j]
     c1, c2 = st.columns(2)
@@ -534,16 +544,17 @@ with TAB_FOG:
 
 # ---------------- Results ----------------
 with TAB_RES:
+    st.caption(f"Reports for: {MAPS[map_name]}")
     for f in ("comparison.md", "wind_shift.md", "ablation.md", "fog_of_war.md"):
-        p = Path("reports", f)
+        p = REPORTS / f
         if p.exists():
             st.markdown(p.read_text(encoding="utf-8"))
             st.divider()
-    p = Path("reports/wind_shift.csv")
+    p = REPORTS / "wind_shift.csv"
     if p.exists():
-        gp = Path("data/processed/grid_stack.npz")
+        gp = grid_path(map_name)
         if gp.exists() and p.stat().st_mtime < gp.stat().st_mtime:
-            st.warning("reports/wind_shift.csv is older than the current grid: run `python run_all.py` again.")
+            st.warning(f"{p.as_posix()} is older than the current grid: run `python run_all.py` again.")
         ws = pd.read_csv(p)
         g = (ws[ws.strategy.isin(["original", "adapted", "baseline"])]
              .groupby(["case", "strategy"]).additional_burned_ha.agg(["mean", "min", "max", "count"]).reset_index())
@@ -558,18 +569,24 @@ with TAB_RES:
                           title=f"Wind shift: ha burned after the disruption · mean of {int(g['count'].max())} seeds, "
                                 "whiskers = best and worst seed (SIMULATED)")
         show(st, fig)
-    p = Path("reports/comparison.csv")
+    p = REPORTS / "comparison.csv"
     if p.exists():
         df = pd.read_csv(p)
         show(st, px.box(df, x="scenario", y="burned_ha", color="strategy", points="all",
                         color_discrete_map=PALETTE["strategy"], title="Burned area per seed (SIMULATED)"))
     else:
-        st.info("Run `python run_all.py` to generate the comparison reports.")
+        st.info(f"No comparison reports for this map yet: run `python run_all.py --map {map_name}`.")
 
 # ---------------- Model ----------------
 with TAB_MODEL:
-    p = Path("reports/model_metrics.md")
-    st.markdown(p.read_text(encoding="utf-8") if p.exists() else "Model not trained yet: run `python run_all.py`.")
+    found = [p for p in (REPORTS / "spread_model.md", REPORTS / "model_metrics.md") if p.exists()]
+    for p in found:
+        st.markdown(p.read_text(encoding="utf-8"))
+    if not found:
+        st.markdown(f"No model report for this map yet: run `python run_all.py --map {map_name}`.")
+    if grid.spread:
+        st.info("The fire-risk ranking model learned from past fires in the Nilgiris. The organisers' files hold no past "
+                "ignitions, so this map uses the rule-based risk index instead.")
     if prob_pack:
         prob, rc = prob_pack
         c1, c2 = st.columns(2)
@@ -584,14 +601,14 @@ with TAB_MODEL:
 
 # ---------------- Data ----------------
 with TAB_DATA:
-    p = Path("reports/data_quality_report.md")
+    p = REPORTS / "data_quality_report.md"
     st.markdown(p.read_text(encoding="utf-8") if p.exists() else "Run `python run_all.py` to process the datasets.")
     lay = st.selectbox("Layer", ["elevation", "slope", "veg", "density", "moisture"])
     arr = getattr(grid, lay)
     show(st, px.imshow(arr, color_continuous_scale="earth" if lay == "elevation" else "Viridis",
-                              title=f"{lay}" + (" · classes: " + ", ".join(f"{k}={v}" for k, v in VEG_NAMES.items())
+                              title=f"{lay}" + (" · classes: " + ", ".join(f"{k}={v}" for k, v in grid.veg_names.items())
                                                 if lay == "veg" else "")), width="stretch")
-    mp = Path("data/processed/manifest.json")
+    mp = grid_path(map_name).with_name("manifest.json")
     if mp.exists():
         st.json(json.loads(mp.read_text(encoding="utf-8")), expanded=False)
 
@@ -599,7 +616,7 @@ with TAB_DATA:
 with TAB_REPLAY:
     st.markdown("Every result has a manifest (grid hash, ignition, weather, roster, seed, strategy). "
                 "Re-run any row of the comparison and check the numbers match.")
-    p = Path("reports/comparison.csv")
+    p = REPORTS / "comparison.csv"
     if p.exists():
         df = pd.read_csv(p)
         rid = st.selectbox("Run id", df["run_id"].tolist())

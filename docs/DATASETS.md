@@ -1,8 +1,29 @@
 # Datasets
 
+# 1. Organisers' data (default map, arrived 22 Dec 2026)
+`PS1_THE_BLACKOUT_Wind_Shift_Datasets.zip`, unzipped into `data/raw/organisers/`. Read-only, gitignored, not published:
+the zip has no licence or README, so ask the organisers before sharing it.
+
+| File | Rows | Used for |
+|---|---|---|
+| `core_reference/terrain.csv` | 4,186 (90 duplicates) | elevation, land cover, fuel density and moisture |
+| `core_reference/weather.csv` | 1,571 (35 duplicates) | one weather series: vector mean of 64 stations, hourly → 10 min |
+| `core_reference/resources.csv` | 6 | the 6 units: start cell, speed, capacity in cells, cooldown |
+| `core_reference/historical_transitions.csv` | 12,120 (120 duplicates) | the fire-spread rule (split by `scenario_id`) |
+| `calibration_truth.csv` | 20,480 | CAL01 only: map direction and burn time (cutoffs 18, 30, 42); scoring in phase 2 |
+| `thermal_packets.csv`, `weather_packets.csv`, `checkpoints.csv`, `scenario_catalog.csv`, `sensor_sources.csv` | 60,533 / 4,087 / … | the Blackout (phase 2, not used yet) |
+
+- **Direction:** `cell_id = (y_m/100)*64 + x_m/100` and y grows to the **north**, so our `row = 63 - y_m/100`. Checked on
+  CAL01: with y = north the fitted spread explains the real spread better (log loss 0.097 against 0.160 with y = south).
+- **Labels:** these layers are marked SUPPLIED, not REAL. Fuel density and moisture have no spatial pattern at all
+  (correlation between neighbours 0.0), so they look computer-generated.
+- Every problem found and what was done: `reports/organisers/data_quality_report.md`.
+- Not in the files: roads, water, villages, a command post (ASSUMED: U6's start cell), past ignitions.
+
+# 2. Nilgiris open data (second map)
 **Study area (since 21 Dec 2026): box A, Pykara–Pine Forest–Kadasholai, centre 11.455 N 76.655 E, chosen with `--pick-box` from FIRMS (232 fire cell-days on burnable cells, balanced years: 141 train ≤ 2024 / 55 calibration 2025 / 36 test 2026). All 5 open datasets are downloaded. The OSM and weather files of the old Ooty box are kept in `data/raw/open/old_box_11.41_76.7/`.**
 
-Priority: organisers' core data (mandatory, `data/raw/core/`) > open data (`data/raw/open/`) > synthetic.
+Without either dataset the app and the tests run on a synthetic map.
 All downloads are one-off; Fireline runs offline from disk.
 
 | # | Dataset | File name in `data/raw/open/` | Status | Licence / credit |
@@ -14,7 +35,6 @@ All downloads are one-off; Fireline runs offline from disk.
 | 5 | NASA FIRMS VIIRS 375 m (S-NPP, NOAA-20, NOAA-21), Nilgiris 76.2–77.1E 11.2–11.7N, Jan–May 2012–2026, 11,124 vegetation detections (8 non-vegetation dropped); 237 cell-days (confidence n/h) inside box A | `firms_viirs.csv` | ✅ 20 Dec | NASA open data; cite FIRMS |
 | 6 | Sentinel-2 L2A true-colour photo, tile 43PFN, 22 Jan 2026 (scene S2B_43PFN_20260122_0_L2A, 0.82 % cloud): box A at 10 m and the 3 × 3 boxes around it at 30 m. **Drawing only** (Realistic view), never an input to the simulation. `python scripts/fetch_satellite.py` | `satellite_box.jpg`, `satellite_around.jpg`, `satellite_box.json` | ✅ 22 Dec | free and open Copernicus Sentinel data; "Contains modified Copernicus Sentinel data 2026" |
 | — | Sentinel-2 NDMI (fuel moisture), optional | `*ndmi*.tif` | optional | "Contains modified Copernicus Sentinel data [year]" |
-| — | Organisers' core datasets | `data/raw/core/*.csv` | ⏳ not released | per organisers |
 
 ## Layer mapping
 | Fireline layer | Source | Method |
