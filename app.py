@@ -122,7 +122,8 @@ def kpi_header(fr, ref=None, ref_name=""):
     """Burned · contained · units active / total · wind now, for one frame (delta vs a reference run)."""
     k = kpis(fr)
     c = st.columns(4)
-    d = f"{k['burned_ha'] - kpis(ref)['burned_ha']:+d} ha vs {ref_name}" if ref is not None else None
+    b = kpis(ref)["burned_ha"] if ref is not None else None
+    d = f"{k['burned_ha'] - b:+d} ha vs {ref_name} ({b} ha)" if ref is not None else None
     c[0].metric("Burned", f"{k['burned_ha']} ha", d, delta_color="inverse")
     c[1].metric("Contained", "no" if k["contained_min"] is None else f"yes · {k['contained_min']} min")
     c[2].metric("Units active", f"{k['units_active']} / {k['units_total']}",

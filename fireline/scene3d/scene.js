@@ -332,7 +332,7 @@ const CSS = `
 .fl button:hover,.fl button[aria-pressed=true]{background:#ff7a1a;border-color:#ff7a1a;color:#111}.fl button:focus-visible,.fl input:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .fl input{flex:1;min-width:120px;accent-color:#ff7a1a}.fl .n{font-size:11.5px;opacity:.92;margin-top:4px}.fl .n b{color:#ff9a4d}
 .fl .m{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#20262d;padding:20px;text-align:center}`;
-const CAMS = { oblique: [2, -5, 1.0, 61, -0.45], top: [0, 0, 0.02, 92, 0], fire: null };
+const CAMS = { oblique: [5, -4, 1.0, 61, -0.45], top: [0, 0, 0.02, 92, 0], fire: null };
 const compass = d => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(d / 45) % 8];
 
 class FireScene {
@@ -343,11 +343,12 @@ class FireScene {
 <button data-c="oblique">Overview</button><button data-c="fire">Follow fire</button><button data-c="top">Top</button><button data-a="orbit">Orbit</button></div><div class="n"></div></div><div class="m">Loading the terrain…</div>`;
     host.appendChild(this.box); this.$ = s => this.box.querySelector(s); this.canvas = this.$("canvas"); this.panes = []; this.huds = [];
     this.step = 0; this.speed = 1; this.playing = !matchMedia("(prefers-reduced-motion: reduce)").matches; this.intro = 1; this.time = 0; this.visible = true; this.dpr = Math.min(devicePixelRatio || 1, 1.5);
-    this.cam = new THREE.PerspectiveCamera(38, 1, .5, 420); this.view = { x: 2, z: -5, tilt: 1.0, dist: 61, turn: -.45 }; this.goal = null; this.follow = false;
+    this.cam = new THREE.PerspectiveCamera(38, 1, .5, 420); this.view = { x: 5, z: -4, tilt: 1.0, dist: 61, turn: -.45 }; this.goal = null; this.follow = false;
     try { this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true }); this.gl.setScissorTest(true); }
     catch (e) { this.message("This browser cannot show 3D graphics. Choose 2D or 3D above instead."); return; }
     this.canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.message("The graphics card reset. Choose another view and come back, or use 2D."); });
-    this.wire(); this.watch = new IntersectionObserver(e => { this.visible = e[0].isIntersecting; }); this.watch.observe(this.box);
+    this.wire(); this.watch = new IntersectionObserver(e => { const now = e[e.length - 1]; this.visible = now.isIntersecting; this.seen = now.intersectionRatio >= .5; }, { threshold: [0, .5] });
+    this.watch.observe(this.box);                                       // off screen: draw nothing; less than half on screen: wait with playing
     this.sizer = new ResizeObserver(() => this.resize()); this.sizer.observe(this.box);
     let last = performance.now(); const tick = now => { this.raf = requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000); last = now; if (this.visible && this.ready && !this.manual) { this.advance(dt); this.adapt(dt); } };
     this.raf = requestAnimationFrame(tick);
@@ -355,14 +356,14 @@ class FireScene {
   message(t) { const m = this.$(".m"); m.textContent = t || ""; m.style.display = t ? "flex" : "none"; }
   wire() {
     const c = this.canvas, v = this.view; let drag = null;
-    c.onpointerdown = e => { drag = [e.clientX, e.clientY, e.button || e.shiftKey]; c.setPointerCapture(e.pointerId); this.goal = null; this.orbit(false); };
+    c.onpointerdown = e => { drag = [e.clientX, e.clientY, e.button || e.shiftKey]; c.setPointerCapture(e.pointerId); this.goal = null; this.moved = true; this.orbit(false); };
     c.onpointermove = e => { if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
       if (drag[2]) { const k = v.dist * .0016, s = Math.sin(v.turn), o = Math.cos(v.turn); v.x -= (dx * o + dy * s) * k; v.z -= (-dx * s + dy * o) * k; this.setFollow(false); }
       else { v.turn -= dx * .006; v.tilt = clamp(v.tilt - dy * .005, .02, 1.42); } drag[0] = e.clientX; drag[1] = e.clientY; };
     c.onpointerup = c.onpointercancel = () => { drag = null; }; c.oncontextmenu = e => e.preventDefault();
     c.onpointerleave = () => { if (!drag) c.blur(); };                  // the wheel zooms only after a click, else it scrolls the page
     c.addEventListener("wheel", e => { if (c.getRootNode().activeElement !== c) return; e.preventDefault(); v.dist = clamp(v.dist * Math.exp(e.deltaY * .001), 9, 130); this.goal = null; }, { passive: false });
-    c.onkeydown = e => { const k = { ArrowLeft: ["turn", .1], ArrowRight: ["turn", -.1], ArrowUp: ["tilt", -.06], ArrowDown: ["tilt", .06], "+": ["dist", -4], "-": ["dist", 4] }[e.key]; if (k) { e.preventDefault(); v[k[0]] += k[1]; v.tilt = clamp(v.tilt, .02, 1.42); v.dist = clamp(v.dist, 9, 130); this.goal = null; } };
+    c.onkeydown = e => { const k = { ArrowLeft: ["turn", .1], ArrowRight: ["turn", -.1], ArrowUp: ["tilt", -.06], ArrowDown: ["tilt", .06], "+": ["dist", -4], "-": ["dist", 4] }[e.key]; if (k) { e.preventDefault(); v[k[0]] += k[1]; v.tilt = clamp(v.tilt, .02, 1.42); v.dist = clamp(v.dist, 9, 130); this.goal = null; this.moved = true; } };
     this.box.querySelectorAll("button").forEach(b => { b.onclick = () => b.dataset.c ? this.camera(b.dataset.c) : b.dataset.a === "play" ? this.play(!this.playing) : b.dataset.a === "orbit" ? this.orbit(!this.orbiting) : this.setSpeed(this.speed >= 4 ? 1 : this.speed * 2); });
     this.$("input").oninput = e => { this.step = +e.target.value; this.play(false); };
   }
@@ -370,7 +371,7 @@ class FireScene {
   setSpeed(k) { this.speed = k; this.$("[data-a=speed]").textContent = k + "×"; }
   orbit(on) { this.orbiting = on; this.$("[data-a=orbit]").setAttribute("aria-pressed", on); }
   setFollow(on) { this.follow = on; this.$("[data-c=fire]").setAttribute("aria-pressed", on); }
-  camera(name) { this.setFollow(name === "fire"); if (name !== "fire") { const [x, z, tilt, dist, turn] = CAMS[name]; this.goal = { x, z, tilt, dist, turn }; } else this.goal = { tilt: 1.08, dist: 30, turn: this.view.turn }; }
+  camera(name) { this.moved = name !== "oblique"; this.setFollow(name === "fire"); if (name !== "fire") { const [x, z, tilt, dist, turn] = CAMS[name]; this.goal = { x, z, tilt, dist: dist * this.back, turn }; } else this.goal = { tilt: 1.08, dist: 30, turn: this.view.turn }; }
   fireCentre() { const p = this.panes[this.panes.length - 1], L = p && p.now && p.now.labels; if (!L || !L.length) return null; return { x: L.reduce((s, l) => s + l[1], 0) / L.length + .5 - HALF, z: L.reduce((s, l) => s + l[0], 0) / L.length + .5 - HALF }; }
 
   async update(d) {
@@ -393,13 +394,15 @@ class FireScene {
     this.message(""); this.ready = true; this.resize(); if (!this.visible) this.render();
   }
   resize() { const w = this.box.clientWidth, h = this.box.clientHeight; if (!this.gl || !w || !h) return; this.w = w; this.h = h; this.gl.setPixelRatio(this.dpr); this.gl.setSize(w, h, false);
-    const k = this.panes.length || 1; this.huds.forEach((e, i) => { e.style.left = 100 * i / k + "%"; e.style.width = 100 / k + "%"; }); }
+    const k = this.panes.length || 1; this.back = Math.max(1, 1.08 * h * k / w);       // narrow maps: step back so both fires stay in view
+    if (!this.moved) this.view.dist = CAMS.oblique[3] * this.back;
+    this.huds.forEach((e, i) => { e.style.left = 100 * i / k + "%"; e.style.width = 100 / k + "%"; }); }
   adapt(dt) {                                                           // slow graphics card: draw fewer pixels, never fewer steps
     this.slow = lerp(this.slow || .02, dt, .05); this.fps = 1 / this.slow; this.since = (this.since || 0) + dt;
     if (this.since > 2 && this.slow > .045 && this.dpr > .7) { this.dpr = Math.max(.7, this.dpr * .8); this.since = 0; this.resize(); }
   }
-  advance(dt) {
-    this.time += dt; if (this.playing && this.last > 0) { this.step = Math.min(this.last, this.step + dt * 2.5 * this.speed); if (this.step >= this.last) this.play(false); }
+  advance(dt) {                                                         // at 1x a whole run plays in about 18 s
+    this.time += dt; if (this.playing && this.seen && this.last > 0) { this.step = Math.min(this.last, this.step + dt * Math.max(2.5, this.last / 18) * this.speed); if (this.step >= this.last) this.play(false); }
     if (this.intro < 1) this.intro = Math.min(1, this.intro + dt / 1.6);
     const v = this.view; if (this.orbiting) v.turn += dt * .09;
     const c = this.follow && this.fireCentre(); if (c) { v.x = lerp(v.x, c.x, dt * 1.6); v.z = lerp(v.z, c.z, dt * 1.6); }

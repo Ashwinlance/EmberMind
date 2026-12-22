@@ -8,7 +8,7 @@ Asked for by Lance ("realistic graphics"), approved as "Full realistic 3D". Resu
 | Fire | flames on burning cells (height = the 4 intensity bins), ember glow, black burnt ground, charred trees, blue-green suppressed ground, bare-earth firebreaks |
 | Smoke | rises from burning cells, drifts with the simulated wind |
 | Units | small engine, crew and drone models with name plates; a failed unit turns grey and says DOWN; fires A / B / A + B; ★ where the new fire started |
-| Controls | Play, speed, time slider, Overview / Follow fire / Top / Orbit, drag, wheel (after a click, so the page still scrolls), arrow keys |
+| Controls | Play (a whole run in about 18 s), speed, time slider, Overview / Follow fire / Top / Orbit, drag, wheel (after a click, so the page still scrolls), arrow keys |
 | Honesty | SIMULATED on every picture; "fire is computed on 100 m cells · flames, smoke, trees and vehicles are illustrative, not to scale · photo date · heights ×1.6" |
 | Offline | three.js 0.159 (MIT) is stored in `fireline/scene3d/`; nothing is loaded from the internet; the photo is on disk |
 
