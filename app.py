@@ -15,7 +15,7 @@ from fireline.disrupt import Disruption, apply as disrupt_apply, run_comparison
 from fireline.grid import VEG_NAMES, synthetic_nilgiris
 from fireline.render import (PALETTE, UNIT_STYLE, base_rgb, fire_labels, frame_rgb, kpis, legend_html, snapshot,
                              template)
-from fireline.render3d import terrain_figure, view_3d
+from fireline.render3d import CAMERA_NAMES, animate_3d, terrain_figure, view_3d
 from fireline.strategy import Robust
 from fireline.world import SCENARIOS, World, scenario_for
 
@@ -58,6 +58,19 @@ def show(container, fig, **kw):
     """Every Plotly chart: our light/dark template (Streamlit's own theme off so the palette stays exact)."""
     fig.update_layout(template=TEMPLATE)
     container.plotly_chart(fig, theme=None, **{"width": "stretch", **kw})
+
+
+def view_controls(key, play=True):
+    """2D/3D toggle (2D default) + camera preset, height exaggeration and client-side Play for 3D."""
+    v = st.columns([1, 1.2, 2, 1.2])
+    view = v[0].radio("View", ["2D", "3D"], horizontal=True, key=f"{key}_view")
+    if view == "2D":
+        return False, "oblique", 2.5, False
+    cam = v[1].selectbox("Camera", CAMERA_NAMES, key=f"{key}_cam")
+    exag = v[2].slider("3D height exaggeration", 1.0, 4.0, 2.5, 0.5, key=f"{key}_exag")
+    anim = v[3].toggle("▶ Play in the browser", key=f"{key}_anim",
+                       help="All steps are sent once; Play/Pause and the slider run in your browser") if play else False
+    return True, cam, exag, anim
 
 
 def legend(container=st, overlay=None):
@@ -164,6 +177,7 @@ with TAB_SIM:
         play = st.button("▶ Play")
         layer_opt = st.radio("Overlay", ["none", "risk (model / rule index)", "predicted arrival"], index=0)
     k = cA.slider("Step", 0, n - 1, n - 1, key="step")
+    is3d, cam, exag, anim = view_controls("sim")
     ph = st.empty()
 
     def draw(i):
@@ -171,9 +185,18 @@ with TAB_SIM:
         lay = risk if layer_opt.startswith("risk") else None
         with ph.container():
             kpi_header(o, b, "baseline")
-            c1, c2 = st.columns(2)
-            show(c1, map_fig(b, lay, "BASELINE (nearest fire)"), key=f"b{i}{time.time()}")
-            show(c2, map_fig(o, lay, "OPTIMISED (look-ahead + risk + Hungarian)"), key=f"o{i}{time.time()}")
+            if is3d and anim:
+                show(st, animate_3d(terrain_3d(grid), grid, {"baseline": fb, "optimised": fo}, layer=lay,
+                                    titles=dict(baseline="BASELINE (nearest fire)", optimised="OPTIMISED"),
+                                    exaggeration=exag, cam=cam,
+                                    label=lambda t: f"t={t * 10} min"), key=f"sim_anim{cam}{exag}")
+            else:
+                c1, c2 = st.columns(2)
+                for col, fr_, ttl, kk in ((c1, b, "BASELINE (nearest fire)", "b"),
+                                          (c2, o, "OPTIMISED (look-ahead + risk + Hungarian)", "o")):
+                    show(col, view_3d(terrain_3d(grid), grid, fr_, lay, title=f"{ttl.split(' (')[0]} · t={fr_['step'] * 10} min",
+                                      exaggeration=exag, cam=cam) if is3d else map_fig(fr_, lay, ttl),
+                         key=f"{kk}3d{cam}" if is3d and not play else f"{kk}{i}{time.time()}")
             legend(overlay="fire risk (model or rule index)" if lay is not None else None)
             c1, c2 = st.columns(2)
             c2.markdown("**Latest decisions (why each unit was assigned):**")
@@ -184,7 +207,7 @@ with TAB_SIM:
                                             cooldown=u["cooldown"]) for u in o["units"]]), hide_index=True,
                          height=250)
 
-    if play:
+    if play and not (is3d and anim):
         for i in range(0, n, 2):
             draw(i); time.sleep(0.15)
     else:
@@ -239,9 +262,14 @@ with TAB_CMD:
     ign = evs[-1]["ignition"] if evs else None
     with c1:
         kpi_header(fr)
-    show(c1, map_fig(fr, lay, "INCIDENT (shading = predicted fire arrival in next 3 h)",
-                     extra_pts=[("new fire", [ign], "star", PALETTE["new_fire"])] if ign else None,
-                     labels=fire_labels(fr["fire"], ign) if ign else None), key=f"cmd{cw.state.step}{len(evs)}")
+        is3d, cam, exag, _ = view_controls("cmd", play=False)
+    if is3d:
+        show(c1, view_3d(terrain_3d(grid), grid, fr, lay, ign, title=f"INCIDENT · t={fr['step'] * 10} min",
+                         exaggeration=exag, cam=cam), key=f"cmd3d{cam}")
+    else:
+        show(c1, map_fig(fr, lay, "INCIDENT (shading = predicted fire arrival in next 3 h)",
+                         extra_pts=[("new fire", [ign], "star", PALETTE["new_fire"])] if ign else None,
+                         labels=fire_labels(fr["fire"], ign) if ign else None), key=f"cmd{cw.state.step}{len(evs)}")
     legend(c1, "predicted fire arrival within 3 h (darker = sooner)" if lay is not None else None)
     if evs:
         e = evs[-1]
@@ -335,9 +363,7 @@ with TAB_WS:
     o1, o2 = st.columns([3, 1])
     overlay = o1.radio("Overlay", ["newly at risk after the shift", "revised risk map", "none"], horizontal=True)
     show_base = o2.toggle("Also show baseline", value=False)
-    v1, v2 = st.columns([1, 2])
-    view = v1.radio("View", ["2D", "3D"], horizontal=True, key="ws_view")
-    exag = v2.slider("3D height exaggeration", 1.0, 4.0, 2.5, 0.5, key="ws_exag") if view == "3D" else 2.5
+    is3d, cam, exag, anim = view_controls("ws")
     # newly-at-risk drawn as a light tint so it does not look like burning cells
     lay = 0.45 * res["newly"] if overlay.startswith("newly") else res["risk_after"] if overlay.startswith("revised") else None
     n = max(len(R[k]["frames"]) for k in R)
@@ -352,13 +378,17 @@ with TAB_WS:
     st.markdown(f"**ADAPTED** at +{j * 10} min after the disruption")
     kpi_header(fa_, fo_, "original")
     frs = {k: R[k]["frames"][min(j, len(R[k]["frames"]) - 1)] for k in names}
-    for col, k in zip(st.columns(len(names)), names):
+    if is3d and anim:                  # one figure, the runs side by side, stepping together in the browser
+        show(st, animate_3d(terrain_3d(grid), grid, {k: R[k]["frames"] for k in names}, titles=titles, layer=lay,
+                            ignition=ev["ignition"], exaggeration=exag, cam=cam,
+                            label=lambda t: f"+{t * 10} min"), key=f"wsanim{cam}{exag}{len(names)}")
+    for col, k in zip(st.columns(len(names)), names) if not (is3d and anim) else []:
         fr = frs[k]
-        if view == "3D":
+        if is3d:
             wx = fr["weather"]
-            show(col, view_3d(terrain_3d(grid), grid, fr, lay, ev["ignition"], exaggeration=exag,
+            show(col, view_3d(terrain_3d(grid), grid, fr, lay, ev["ignition"], exaggeration=exag, cam=cam,
                               title=f"{titles[k]} · +{j * 10} min · wind {wx['wind_speed']:.0f} m/s from "
-                                    f"{wx['wind_from']:.0f}°"), key=f"ws3d{k}")
+                                    f"{wx['wind_from']:.0f}°"), key=f"ws3d{k}{cam}")
         else:
             show(col, map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr["fire"], ev["ignition"])),
                  key=f"ws{k}{j}{at}")

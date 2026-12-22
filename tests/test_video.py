@@ -24,7 +24,7 @@ def test_storyboard_labels_every_frame_and_ends_with_the_result():
         assert n >= 1
         assert "SIMULATED" in texts                                   # watermark on every frame
         assert any("ASSUMED" in t for t in texts)                     # synthetic grid: data line says so
-        assert "http" not in fig.to_json()                            # offline: no CDN or tiles
+        assert "://" not in fig.to_json()                             # offline: no CDN or tiles
     cap = " ".join(a.text for a in shots[poster][0].layout.annotations)
     assert "wind turns" in cap and "fails" in cap and "fire B" in cap           # the disruption is spelled out
     assert shots[-1][0].data[0].type == "bar"                          # end card: original vs adapted

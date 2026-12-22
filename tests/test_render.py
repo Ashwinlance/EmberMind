@@ -1,10 +1,12 @@
 """Task 7: 3D view builds offline, only recolours per step, wind cone and failed unit drawn right."""
 import numpy as np
+import plotly.graph_objects as go
 
 from fireline.disrupt import Disruption, apply
 from fireline.grid import synthetic_nilgiris
 from fireline.render import snapshot
-from fireline.render3d import BURN0, HEAT_BINS, cell_codes, terrain_figure, view_3d, wind_vector
+from fireline.render3d import (BURN0, CODES, HEAT_BINS, animate_3d, camera, cell_codes, terrain_figure, view_3d,
+                               wind_vector)
 from fireline.sim import BURNING
 from fireline.world import World
 
@@ -20,7 +22,7 @@ def test_3d_view_recolours_without_rebuilding_terrain():
     assert np.array_equal(np.asarray(fig.data[0].z), np.asarray(base.data[0].z))     # same mesh
     assert np.array_equal(np.asarray(fig.data[0].i), np.asarray(base.data[0].i))
     assert not np.array_equal(np.asarray(fig.data[0].intensity), np.asarray(base.data[0].intensity))
-    assert "http" not in fig.to_json()                                               # offline
+    assert "://" not in fig.to_json()                                                # offline: no URLs
 
 
 def test_3d_colours_are_per_cell_so_neighbours_never_blend():
@@ -30,8 +32,9 @@ def test_3d_colours_are_per_cell_so_neighbours_never_blend():
     code = cell_codes(G, np.zeros_like(G.veg))
     inten = np.asarray(m.intensity)
     assert len(inten) == 2 * code.size == len(m.i)                                   # 2 triangles per cell
-    assert np.array_equal(inten[:code.size], code.ravel() + 0.5)                     # exact code, no mixing
-    assert np.array_equal(inten[code.size:], code.ravel() + 0.5)
+    assert np.array_equal(inten[:code.size], code.ravel())                           # exact code, no mixing
+    assert np.array_equal(inten[code.size:], code.ravel())
+    assert (m.cmin, m.cmax) == (-0.5, len(CODES) - 0.5)                               # code k = colour band k
 
 
 def test_burning_intensity_bins_ordered():
@@ -94,3 +97,34 @@ def test_kpi_header_numbers():
     k = kpis(snapshot(w))
     assert k["units_down"] == 1 and k["units_active"] <= k["units_total"] - 1
     assert k["contained_min"] is None and k["burned_ha"] == w.burned_ha()
+
+
+def test_animation_steps_runs_together_and_stays_small():
+    w1 = World(G, "steady", "optimised", seed=0); w2 = World(G, "steady", "baseline", seed=0)
+    f1, f2 = [], []
+    for _ in range(12):
+        w1.tick(); w2.tick(); f1.append(snapshot(w1)); f2.append(snapshot(w2))
+    fig = animate_3d(terrain_figure(G), G, {"baseline": f2, "optimised": f1}, stride=2)
+    assert len(fig.frames) == 7                                                # 0, 2, ..., 10 and the last (11)
+    assert {fig.data[i].scene for i in fig.frames[0].traces} == {"scene", "scene2"}   # both runs in every frame
+    assert all(len(f.data) == len(fig.frames[0].traces) for f in fig.frames)
+    assert fig.frames[0].data[0].type == "mesh3d" and fig.frames[0].data[0].x is None   # colours only, no geometry
+    assert "://" not in fig.to_json()                                         # offline: no URLs
+    one = animate_3d(terrain_figure(G), G, {"optimised": f1}, stride=1)       # one run, 12 frames
+    per_frame = len(one.to_json()) - len(go.Figure(one.data, one.layout).to_json())
+    assert len(one.to_json()) + per_frame / 12 * (144 - 12) < 3e6               # 144 frames of one run < 3 MB
+
+
+def test_follow_fire_camera_looks_at_the_fire():
+    fire = np.zeros(G.veg.shape, int); fire[10:13, 50:53] = BURNING           # north-east corner
+    c = camera("follow fire", fire)["center"]
+    assert c["x"] > 0.2 and c["y"] > 0.2
+    assert camera("follow fire", np.zeros_like(fire)) == camera("oblique")   # nothing burning: default view
+
+
+def test_animation_picks_a_stride_that_keeps_the_page_small():
+    w = World(G, "steady", "optimised", seed=0); f = [snapshot(w)]
+    for _ in range(72):
+        w.tick(); f.append(snapshot(w))
+    fig = animate_3d(terrain_figure(G), G, {"a": f, "b": f, "c": f})          # 3 runs x 73 steps
+    assert len(fig.frames) * 3 <= 160 + 3 and len(fig.to_json()) < 3e6
