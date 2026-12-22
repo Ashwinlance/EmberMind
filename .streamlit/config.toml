@@ -1,0 +1,3 @@
+# Fireline sends nothing outside the app: switch off Streamlit's own usage statistics.
+[browser]
+gatherUsageStats = false

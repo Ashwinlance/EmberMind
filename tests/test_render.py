@@ -1,4 +1,7 @@
 """Task 7: 3D view builds offline, only recolours per step, wind cone and failed unit drawn right."""
+import tomllib
+from pathlib import Path
+
 import numpy as np
 import plotly.graph_objects as go
 
@@ -24,6 +27,8 @@ def test_3d_view_recolours_without_rebuilding_terrain():
     assert np.array_equal(np.asarray(fig.data[0].i), np.asarray(base.data[0].i))
     assert not np.array_equal(np.asarray(fig.data[0].intensity), np.asarray(base.data[0].intensity))
     assert "://" not in fig.to_json()                                                # offline: no URLs
+    cfg = tomllib.loads((Path(__file__).parents[1] / ".streamlit/config.toml").read_text(encoding="utf-8"))
+    assert cfg["browser"]["gatherUsageStats"] is False                               # Streamlit sends nothing out
 
 
 def test_3d_colours_are_per_cell_so_neighbours_never_blend():
