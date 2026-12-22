@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from collections import deque
 
 import numpy as np
 
@@ -12,6 +13,8 @@ from .agents import cell_minutes, default_roster
 from .grid import GRASS, rule_risk_index
 from .sim import BURNED, BURNING, SUPPRESSED, Engine
 from .strategy import STRATEGIES
+
+TRAIL = 6                         # positions kept per unit for the map trails
 
 SCENARIOS = {
     "steady":     dict(ignition=(30, 15), wind_speed=5.0, wind_from=260.0, events=[]),
@@ -120,6 +123,7 @@ class World:
         self.disrupted_at = None
         self.burned_curve = []
         self.runtime = 0.0
+        self.trails = {u.id: deque([tuple(u.pos)], maxlen=TRAIL) for u in self.units}   # last positions, drawn
 
     @property
     def weather_now(self):
@@ -184,6 +188,7 @@ class World:
         self.engine.step(self.state, w, actions)
         for u in self.units:
             u.retreat_if_needed(self)
+            self.trails.setdefault(u.id, deque(maxlen=TRAIL)).append(tuple(u.pos))
         if self.contained_at is None and not self.engine.active_front(self.state).any():
             self.contained_at = self.state.step * 10
         self.burned_curve.append(self.burned_ha())

@@ -4,7 +4,8 @@ import plotly.graph_objects as go
 
 from fireline.disrupt import Disruption, apply
 from fireline.grid import synthetic_nilgiris
-from fireline.render import snapshot
+from fireline.comms import Comms, radio_coverage
+from fireline.render import arrival_layer, snapshot
 from fireline.render3d import (BURN0, CODES, HEAT_BINS, animate_3d, camera, cell_codes, terrain_figure, view_3d,
                                wind_vector)
 from fireline.sim import BURNING
@@ -128,3 +129,31 @@ def test_animation_picks_a_stride_that_keeps_the_page_small():
         w.tick(); f.append(snapshot(w))
     fig = animate_3d(terrain_figure(G), G, {"a": f, "b": f, "c": f})          # 3 runs x 73 steps
     assert len(fig.frames) * 3 <= 160 + 3 and len(fig.to_json()) < 3e6
+
+
+def test_trails_keep_the_last_hour_and_end_at_the_unit():
+    w = World(G, "steady", "optimised", seed=0)
+    for _ in range(10):
+        w.tick()
+    fr = snapshot(w)
+    for u in fr["units"]:
+        assert len(u["trail"]) == 6 and tuple(u["trail"][-1]) == tuple(u["pos"])
+    ft = view_3d(terrain_figure(G), G, fr)
+    tr = next(d for d in ft.data if d.name == "trails")
+    assert sum(x is None for x in tr.x) == len(fr["units"])                  # one segment per unit
+
+
+def test_predicted_arrival_layer_comes_from_the_planner_only():
+    o = World(G, "steady", "optimised", seed=0); b = World(G, "steady", "baseline", seed=0)
+    for _ in range(3):
+        o.tick(); b.tick()
+    fo, fb = snapshot(o), snapshot(b)
+    L = arrival_layer(fo)
+    assert L is not None and 0 <= L.min() and L.max() <= 1 and L[fo["fire"] == BURNING].min() > 0.8   # predicted at step start
+    assert arrival_layer(fb) is None                         # nearest-fire baseline predicts nothing
+
+
+def test_radio_layer_is_the_same_coverage_the_comms_model_uses():
+    w = World(G, "steady", "optimised", seed=0)
+    cov = radio_coverage(G)
+    assert np.array_equal(cov, Comms(w).coverage) and 0 < cov.mean() < 1   # some dead zones, not all

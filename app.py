@@ -13,8 +13,10 @@ from fireline.agents import default_roster
 from fireline.belief import FogWorld
 from fireline.disrupt import Disruption, apply as disrupt_apply, run_comparison
 from fireline.grid import VEG_NAMES, synthetic_nilgiris
-from fireline.render import (PALETTE, UNIT_STYLE, base_rgb, fire_labels, frame_rgb, kpis, legend_html, snapshot,
-                             template)
+from fireline.sim import BURNED, BURNING, SUPPRESSED
+from fireline.comms import radio_coverage
+from fireline.render import (PALETTE, UNIT_STYLE, arrival_layer, base_rgb, fire_labels, frame_rgb, kpis, layer_for,
+                             legend_html, snapshot, template, trail_xy)
 from fireline.render3d import CAMERA_NAMES, animate_3d, terrain_figure, view_3d
 from fireline.strategy import Robust
 from fireline.world import SCENARIOS, World, scenario_for
@@ -73,6 +75,34 @@ def view_controls(key, play=True):
     return True, cam, exag, anim
 
 
+@st.cache_resource
+def dead_zones(_g):
+    return np.where(radio_coverage(_g), 0.0, 0.6)       # 0.6 on cells with no radio line of sight
+
+
+def pick_layer(container, key, options, horizontal=True, extra=None):
+    """Colour-layer selector shared by the tabs -> (layer, legend text). A layer is a 0-1 array, None, or a
+    function of the frame (the planner's predicted arrival changes every step)."""
+    name = container.radio("Colour layer", options, horizontal=horizontal, key=key)
+    if extra and name in extra:
+        return extra[name]
+    if name.startswith("fire risk"):
+        return risk, "fire risk (model or rule index)"
+    if name.startswith("predicted arrival"):
+        return arrival_layer, "predicted fire arrival within 3 h (darker = sooner; the planner's own forecast)"
+    if name.startswith("radio"):
+        return dead_zones(grid), "radio dead zones: no line of sight to the command post or a relay tower"
+    return None, None
+
+
+def line_fig(df, x_label, y_label, title=None, height=300):
+    """Plotly line chart in our template; strategy columns get their PALETTE colours."""
+    fig = px.line(df, color_discrete_map=PALETTE["strategy"], title=title)
+    fig.update_layout(height=height, xaxis_title=x_label, yaxis_title=y_label, legend_title_text="",
+                      margin=dict(l=0, r=0, t=40 if title else 10, b=0))
+    return fig
+
+
 def legend(container=st, overlay=None):
     container.markdown(legend_html(overlay), unsafe_allow_html=True)
 
@@ -129,9 +159,18 @@ def simulate_fog(scn_json, mode, seed, steps):
 
 
 def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=None):
-    img = frame_rgb(BASE, fr["fire"], layer, heat=fr.get("heat"))
+    img = frame_rgb(BASE, fr["fire"], layer_for(layer, fr), heat=fr.get("heat"))
     fig = px.imshow(img)
+    burnt = np.isin(fr["fire"], (BURNING, BURNED, SUPPRESSED)).astype(float)
+    if burnt.any():                                # fire-front outline: the edge of the burnt area
+        fig.add_trace(go.Contour(z=burnt, contours=dict(start=0.5, end=0.5, size=1, coloring="none"),
+                                 line=dict(color=PALETTE["front"], width=2, smoothing=0), showscale=False, hoverinfo="skip",
+                                 name="fire front"))
     if show_units:
+        tx, ty, _ = trail_xy(fr["units"], lambda r, c: (c, r))
+        if tx:                                     # where each unit was in the last hour
+            fig.add_trace(go.Scatter(x=tx, y=ty, mode="lines", line=dict(color=PALETTE["trail"], width=1.5, dash="dot"),
+                                     opacity=0.8, hoverinfo="skip", name="trails"))
         down = [u for u in fr["units"] if u.get("failed")]
         if down:                                   # failed units: grey X, never move again
             fig.add_trace(go.Scatter(x=[u["pos"][1] for u in down], y=[u["pos"][0] for u in down],
@@ -175,14 +214,16 @@ with TAB_SIM:
     cA, cB = st.columns([3, 1])
     with cB:
         play = st.button("▶ Play")
-        layer_opt = st.radio("Overlay", ["none", "risk (model / rule index)", "predicted arrival"], index=0)
+        lay, lay_txt = pick_layer(st, "sim_layer", ["none", "fire risk (model / rule index)",
+                                                    "predicted arrival (next 3 h)", "radio dead zones"], horizontal=False)
+        if lay is arrival_layer:
+            st.caption("The baseline (nearest fire) makes no prediction, so its map has no shading.")
     k = cA.slider("Step", 0, n - 1, n - 1, key="step")
     is3d, cam, exag, anim = view_controls("sim")
     ph = st.empty()
 
     def draw(i):
         b, o = fb[min(i, len(fb) - 1)], fo[min(i, len(fo) - 1)]
-        lay = risk if layer_opt.startswith("risk") else None
         with ph.container():
             kpi_header(o, b, "baseline")
             if is3d and anim:
@@ -197,7 +238,7 @@ with TAB_SIM:
                     show(col, view_3d(terrain_3d(grid), grid, fr_, lay, title=f"{ttl.split(' (')[0]} · t={fr_['step'] * 10} min",
                                       exaggeration=exag, cam=cam) if is3d else map_fig(fr_, lay, ttl),
                          key=f"{kk}3d{cam}" if is3d and not play else f"{kk}{i}{time.time()}")
-            legend(overlay="fire risk (model or rule index)" if lay is not None else None)
+            legend(overlay=lay_txt)
             c1, c2 = st.columns(2)
             c2.markdown("**Latest decisions (why each unit was assigned):**")
             for s_, txt in o["decisions"][-5:]:
@@ -223,7 +264,7 @@ with TAB_SIM:
     cdf = pd.concat([pd.Series([f["burned"] for f in fb], name="baseline"),
                      pd.Series([f["burned"] for f in fo], name="optimised")], axis=1)
     cdf.index = cdf.index * 10
-    st.line_chart(cdf, x_label="minutes", y_label="burned ha")
+    show(st, line_fig(cdf, "minutes", "burned ha", "Burned area over time (SIMULATED)"))
     st.caption(f"No intervention would burn {mn['burned_ha']} ha. Run ids: baseline `{manb['run_id']}`, "
                f"optimised `{mano['run_id']}` (replay them in the Replay tab).")
 
@@ -256,21 +297,21 @@ with TAB_CMD:
             cw.tick()
     fr = snapshot(cw)
     c1, c2 = st.columns([3, 2])
-    arr = getattr(cw.strategy, "last", {}).get("arrival")
-    lay = None if arr is None else np.where(np.isfinite(arr), 1 - np.clip(arr / 180, 0, 1), 0)
     evs = [e for e in cw.events if e.get("kind") == "disruption"]
     ign = evs[-1]["ignition"] if evs else None
     with c1:
         kpi_header(fr)
         is3d, cam, exag, _ = view_controls("cmd", play=False)
+        lay, lay_txt = pick_layer(st, "cmd_layer", ["predicted arrival (next 3 h)", "fire risk (model / rule index)",
+                                                    "radio dead zones", "none"])
     if is3d:
         show(c1, view_3d(terrain_3d(grid), grid, fr, lay, ign, title=f"INCIDENT · t={fr['step'] * 10} min",
                          exaggeration=exag, cam=cam), key=f"cmd3d{cam}")
     else:
-        show(c1, map_fig(fr, lay, "INCIDENT (shading = predicted fire arrival in next 3 h)",
+        show(c1, map_fig(fr, lay, "INCIDENT",
                          extra_pts=[("new fire", [ign], "star", PALETTE["new_fire"])] if ign else None,
                          labels=fire_labels(fr["fire"], ign) if ign else None), key=f"cmd{cw.state.step}{len(evs)}")
-    legend(c1, "predicted fire arrival within 3 h (darker = sooner)" if lay is not None else None)
+    legend(c1, lay_txt)
     if evs:
         e = evs[-1]
         c1.warning(f"⚡ Disruption at t = {e['t_min']} min: wind {e['wind_before'][0]} m/s from "
@@ -361,11 +402,12 @@ with TAB_WS:
         st.info("Fire 1 was already out at this step, so only the new fire is active. Pick an earlier step, "
                 "or the long_burn case, to test two fronts at once.")
     o1, o2 = st.columns([3, 1])
-    overlay = o1.radio("Overlay", ["newly at risk after the shift", "revised risk map", "none"], horizontal=True)
+    lay, lay_txt = pick_layer(o1, "ws_layer", ["newly at risk after the shift", "revised risk map", "radio dead zones",
+                                               "none"],     # newly at risk: a light tint so it never looks like fire
+                              extra={"newly at risk after the shift": (0.45 * res["newly"], "newly at risk after the shift"),
+                                     "revised risk map": (res["risk_after"], "revised risk map (after the shift)")})
     show_base = o2.toggle("Also show baseline", value=False)
     is3d, cam, exag, anim = view_controls("ws")
-    # newly-at-risk drawn as a light tint so it does not look like burning cells
-    lay = 0.45 * res["newly"] if overlay.startswith("newly") else res["risk_after"] if overlay.startswith("revised") else None
     n = max(len(R[k]["frames"]) for k in R)
     j = st.slider("Steps after the disruption (10 min each)", 0, n - 1, min(n - 1, 12), key="ws_step")
     titles = dict(original="ORIGINAL", adapted="ADAPTED", baseline="BASELINE")
@@ -392,7 +434,7 @@ with TAB_WS:
         else:
             show(col, map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr["fire"], ev["ignition"])),
                  key=f"ws{k}{j}{at}")
-    legend(overlay=overlay if lay is not None else None)
+    legend(overlay=lay_txt)
     for col, k in zip(st.columns(len(names)), names):
         fr = frs[k]
         col.metric("Additional burned since the disruption (ha)", fr["burned"] - res["burned0"])
@@ -401,7 +443,8 @@ with TAB_WS:
                 col.caption(f"t={s_ * 10} min · {txt}")
     curve = pd.concat([pd.Series([f["burned"] - res["burned0"] for f in R[k]["frames"]], name=k) for k in R], axis=1)
     curve.index = curve.index * 10
-    st.line_chart(curve.ffill(), x_label="minutes after the disruption", y_label="additional burned ha")
+    show(st, line_fig(curve.ffill(), "minutes after the disruption", "additional burned ha",
+                      "Burned since the disruption (SIMULATED)"))
 
     def fmt(v, nd=0):
         return "n/a" if v is None or (isinstance(v, float) and np.isnan(v)) else f"{v:.{nd}f}"
@@ -448,8 +491,12 @@ with TAB_FOG:
         m2.metric("Estimated wind bias (°)", f"{e['wind_bias']:.0f}", f"truth {fr['truth_params']['wind_bias']:.0f}")
         m3.metric("Burned ha (end)", burned)
         h = hist.set_index("step")
-        st.line_chart(h[["ros_mult"]].assign(truth=fr["truth_params"]["ros_mult"]), y_label="spread multiplier")
-        st.line_chart(h[["iou"]], y_label="belief vs truth overlap (IoU)")
+        g1, g2 = st.columns(2)
+        show(g1, line_fig(h[["ros_mult"]].rename(columns={"ros_mult": "estimate"})
+                          .assign(truth=fr["truth_params"]["ros_mult"]), "step (10 min)", "spread multiplier",
+                          "Learning the hidden spread rate"))
+        show(g2, line_fig(h[["iou"]].rename(columns={"iou": "overlap"}), "step (10 min)", "IoU",
+                          "Belief vs true fire (overlap)"))
     else:
         c2.info("Perfect-information mode: the planner sees the truth. Use it as the upper bound.")
 
@@ -460,6 +507,25 @@ with TAB_RES:
         if p.exists():
             st.markdown(p.read_text(encoding="utf-8"))
             st.divider()
+    p = Path("reports/wind_shift.csv")
+    if p.exists():
+        gp = Path("data/processed/grid_stack.npz")
+        if gp.exists() and p.stat().st_mtime < gp.stat().st_mtime:
+            st.warning("reports/wind_shift.csv is older than the current grid: run `python run_all.py` again.")
+        ws = pd.read_csv(p)
+        g = (ws[ws.strategy.isin(["original", "adapted", "baseline"])]
+             .groupby(["case", "strategy"]).additional_burned_ha.agg(["mean", "min", "max", "count"]).reset_index())
+        fig = go.Figure()
+        for s in ("original", "adapted", "baseline"):
+            d = g[g.strategy == s]
+            fig.add_bar(x=d["case"], y=d["mean"], name=s, marker_color=PALETTE["strategy"][s],
+                        error_y=dict(type="data", symmetric=False, array=d["max"] - d["mean"],
+                                     arrayminus=d["mean"] - d["min"], color="#888888", thickness=1.5),
+                        hovertemplate="%{x} · " + s + ": mean %{y:.0f} ha<extra></extra>")
+        fig.update_layout(barmode="group", height=380, yaxis_title="additional burned ha",
+                          title=f"Wind shift: ha burned after the disruption · mean of {int(g['count'].max())} seeds, "
+                                "whiskers = best and worst seed (SIMULATED)")
+        show(st, fig)
     p = Path("reports/comparison.csv")
     if p.exists():
         df = pd.read_csv(p)

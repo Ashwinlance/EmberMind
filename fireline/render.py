@@ -20,7 +20,7 @@ PALETTE = dict(
     burned=(40, 30, 30), suppressed=(60, 215, 200), firebreak=(230, 230, 230),   # suppressed: turquoise, not water-blue
     overlay=((235, 215, 250), (110, 0, 140)),    # 0-1 overlays (risk, newly at risk, ...): purple, never fire-like
     engine="#1f6fd1", crew="#ffffff", drone="#c03cff", failed="#9a9a9a", new_fire="#ffe600",
-    label_bg="rgba(120,0,0,0.75)", wind="#4fc3f7", tower="#ffd400",
+    label_bg="rgba(120,0,0,0.75)", wind="#4fc3f7", tower="#ffd400", front="#ff3355", trail="#f2f2f2",
     strategy=dict(baseline="#5a6b8c", original="#9a9a9a", optimised="#ff7a1a", adapted="#ff7a1a",
                   robust="#e0457b", no_intervention="#7f7f7f"),
 )
@@ -78,7 +78,11 @@ def legend_html(overlay=None):
              _chip(PALETTE["firebreak"], "firebreak"), _chip(PALETTE["engine"], "engine ■"),
              _chip(PALETTE["crew"], "crew ◆"), _chip(PALETTE["drone"], "drone ✚"),
              _chip(PALETTE["failed"], "failed unit ✕"), _chip(PALETTE["new_fire"], "new fire ★"),
-             "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>"]
+             "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>",
+             f"<span style='white-space:nowrap;margin-right:12px'><span style='display:inline-block;width:16px;"
+             f"border-top:2px solid {PALETTE['front']};vertical-align:middle'></span> fire front (2D)</span>",
+             "<span style='white-space:nowrap;margin-right:12px'><span style='display:inline-block;width:16px;"
+             "border-top:2px dotted #999;vertical-align:middle'></span> unit trail (last hour)</span>"]
     if overlay:
         parts.append(_chip(tuple(int(v) for v in ramp(0.8)), f"shading = {overlay}"))
     return "<div style='font-size:12.5px;line-height:1.9;opacity:0.9'>" + "".join(parts) + "</div>"
@@ -111,8 +115,12 @@ def snapshot(world, extra=None):
              units=[dict(id=u.id, kind=u.kind, pos=u.pos, load=round(u.load, 1), cap=u.p["capacity"],
                          cooldown=u.cooldown, task=(u.task or {}).get("type", "idle"),
                          failed=bool(getattr(u, "failed", False)),
+                         trail=list(getattr(world, "trails", {}).get(u.id, [])),
                          reason=(u.task or {}).get("reason", "")) for u in world.units],
              weather=dict(world.weather_now), decisions=list(world.decisions[-8:]))
+    arr = getattr(world.strategy, "last", {}).get("arrival")
+    if arr is not None:                                     # planner's predicted arrival (min), for the layer
+        s["arrival"] = np.minimum(arr, 6e4).astype(np.float16)
     if hasattr(world, "particles"):
         pb, _ = world.belief_map()
         s.update(belief=pb, seen=world.last_obs.copy(), drone=world.drone.pos,
@@ -149,6 +157,33 @@ def frame_rgb(base, fire, layer=None, layer_alpha=0.55, heat=None):
         b = fire == BURNING
         rgb[b] = np.array(PALETTE["burning"], float)[heat_bin(np.asarray(heat, float)[b])]
     return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+def arrival_layer(fr, horizon=180):
+    """0-1 layer from the planner's predicted fire arrival: 1 = now, 0 = beyond `horizon` minutes (or none)."""
+    a = fr.get("arrival")
+    if a is None:
+        return None
+    a = np.asarray(a, float)
+    return np.where(np.isfinite(a), 1 - np.clip(a / horizon, 0, 1), 0)
+
+
+def layer_for(layer, fr):
+    """A layer is an array, None, or a function of the frame (e.g. arrival_layer)."""
+    return layer(fr) if callable(layer) else layer
+
+
+def trail_xy(units, to_xy):
+    """One line trace's points for all unit trails, segments separated by None."""
+    xs, ys, ks = [], [], []
+    for u in units:
+        pts = u.get("trail", [])
+        if len(pts) > 1:
+            for p in pts:
+                x, y = to_xy(*p)
+                xs.append(x); ys.append(y); ks.append(u["kind"])
+            xs.append(None); ys.append(None); ks.append(None)
+    return xs, ys, ks
 
 
 # ---- KPI header -----------------------------------------------------------------------------------------

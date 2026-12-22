@@ -64,6 +64,16 @@ def danger_level(weather: dict, risk_mean: float) -> tuple[str, float]:
     return lvl, idx
 
 
+def radio_coverage(g, cp=None, towers=None):
+    """Cells with radio: line of sight to the command post (unit base, 10 m mast) or a relay tower (30 m)."""
+    cp = tuple(g.base) if cp is None else cp
+    towers = Comms._places(g)[0] if towers is None else towers
+    cov = viewshed(g.elevation, cp, height=10.0, max_range=RADIO_RANGE)
+    for t in towers:
+        cov |= viewshed(g.elevation, t, height=30.0, max_range=RADIO_RANGE)
+    return cov
+
+
 class Comms:
     def __init__(self, world, relay=True, out_dir=None):
         self.w, self.relay = world, relay
@@ -71,10 +81,7 @@ class Comms:
         self.area = g.area or dict(DEFAULT_AREA, name="SYNTHETIC test grid placed at the Ooty test box")
         self.cp = tuple(g.base)                                     # command post at the unit base
         self.towers, self.villages, self.settlement = self._places(g)
-        cov = viewshed(g.elevation, self.cp, height=10.0, max_range=RADIO_RANGE)
-        for t in self.towers:
-            cov |= viewshed(g.elevation, t, height=30.0, max_range=RADIO_RANGE)
-        self.coverage = cov
+        self.coverage = radio_coverage(g, self.cp, self.towers)
         self.drone = tuple(self.cp)
         self.msgs: list[Msg] = []
         self.queue: list[Msg] = []
@@ -86,7 +93,8 @@ class Comms:
         self._before()
 
     # ------------------------------------------------------------ places
-    def _places(self, g):
+    @staticmethod
+    def _places(g):
         vill, towers, settle = [], [], None
         vj = Path("data/raw/open_core/villages.json")
         if g.area and vj.exists():

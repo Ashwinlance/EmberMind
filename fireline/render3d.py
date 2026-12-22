@@ -15,7 +15,7 @@ import numpy as np
 import plotly.graph_objects as go
 
 from .grid import GRASS, NONE, PLANT, SCRUB, SHOLA, H, W
-from .render import HEAT_BINS, PALETTE, UNIT_STYLE, fire_labels, heat_bin, ramp
+from .render import HEAT_BINS, PALETTE, UNIT_STYLE, fire_labels, heat_bin, layer_for, ramp, trail_xy
 from .sim import BREAK, BURNED, BURNING, SUPPRESSED
 
 # ---- one colour code per cell (colours from render.PALETTE, shared with 2D, legend and video) -----------
@@ -119,8 +119,8 @@ def wind_vector(wind_from, speed):
 
 
 def frame_traces(grid, fr, layer=None, ignition=None):
-    """The traces that change per step, always the same 6 in the same order (animation frames need that):
-    mesh colours, live units, failed units, fire labels, wind cone, wind label."""
+    """The traces that change per step, always the same 7 in the same order (animation frames need that):
+    mesh colours, unit trails, live units, failed units, fire labels, wind cone, wind label."""
     z = np.asarray(grid.elevation, float)
     zmax, rng = float(z.max()), max(float(z.max() - z.min()), 1.0)
 
@@ -129,7 +129,11 @@ def frame_traces(grid, fr, layer=None, ignition=None):
     live = [u for u in fr["units"] if not u.get("failed")]
     down = [u for u in fr["units"] if u.get("failed")]
     labels = fire_labels(fr["fire"], ignition)
-    out = [go.Mesh3d(intensity=face_values(cell_codes(grid, fr["fire"], fr.get("heat"), layer)))]
+    out = [go.Mesh3d(intensity=face_values(cell_codes(grid, fr["fire"], fr.get("heat"), layer_for(layer, fr))))]
+    tx, ty, tk = trail_xy(fr["units"], _xy)
+    tz = [None if k is None else elev(H - 1 - y, x) + UNIT_HEIGHT[k] for x, y, k in zip(tx, ty, tk)]
+    out.append(go.Scatter3d(x=tx, y=ty, z=tz, mode="lines", name="trails", hoverinfo="skip",
+                            line=dict(color=PALETTE["trail"], width=3), opacity=0.8))
     out.append(go.Scatter3d(
         x=[_xy(*u["pos"])[0] for u in live], y=[_xy(*u["pos"])[1] for u in live],
         z=[elev(*u["pos"]) + UNIT_HEIGHT[u["kind"]] for u in live], mode="markers+text", name="units",
