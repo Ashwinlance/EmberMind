@@ -158,7 +158,7 @@ def view_3d(base, grid, fr, layer=None, ignition=None, title="", exaggeration=2.
         u, v = wind_vector(wx["wind_from"], wx["wind_speed"])
         cx, cy = W - 7.0, H - 7.0
         fig.add_trace(go.Cone(x=[cx], y=[cy], z=[zmax + 0.12 * rng], u=[u], v=[v], w=[0], anchor="center",
-                              sizemode="raw", sizeref=1.0, showscale=False,
+                              sizemode="raw", sizeref=0.7, showscale=False,
                               colorscale=[[0, "#4fc3f7"], [1, "#4fc3f7"]], name="wind",
                               hovertemplate=f"wind {wx['wind_speed']:.0f} m/s from {wx['wind_from']:.0f}°<extra></extra>"))
         fig.add_trace(go.Scatter3d(x=[cx], y=[cy - 4], z=[zmax + 0.12 * rng], mode="text",
