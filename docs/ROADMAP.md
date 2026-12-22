@@ -7,8 +7,8 @@ Play/cameras/3D in other tabs → remaining layers.
 | # | Task | Spec | Est. | Done |
 |---|---|---|---|---|
 | 1 | 12th-hour **Wind Shift** disruption + original-vs-adapted comparison | `specs/01_wind_shift_12th_hour.md` | 4 h | ☑ 20 Dec (`disrupt.py`, Wind shift tab, `reports/wind_shift.md`, 14 tests) |
-| 5 | Load real data (FIRMS → `--pick-box` → rebuild); organisers' data when released | `DATASETS.md` | 1 h | ☐ |
-| 4 | `run_all.py`: add wind-shift report, relay report, sample comms run (built with task 5) | below | 20 min | ☐ |
+| 5 | Load real data (FIRMS → `--pick-box` → rebuild); organisers' data when released | `DATASETS.md` | 1 h | ☑ 21 Dec (box A, model trained on 232 real fire cell-days, scenarios tuned, all reports regenerated; synthetic set kept in `reports/synthetic/`) |
+| 4 | `run_all.py`: add wind-shift report, relay report, sample comms run (built with task 5) | below | 20 min | ☑ 21 Dec |
 | 7 | **Graphics**: 3D terrain view, 2D polish, backup video (approved, after task 5) | `specs/07_graphics.md` | 5 h | ☐ |
 | 6 | Final pass: Wi-Fi-off UI test, docs (methodology, limitations), package, rehearse demo | `DEMO.md` | 2 h | ☐ |
 | 2 | ~~Data setup tab~~: skipped (keys.env + scripts instead) | `specs/02_data_setup_automation.md` | 1 h | skipped |

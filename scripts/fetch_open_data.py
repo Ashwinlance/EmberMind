@@ -149,13 +149,18 @@ def fetch_osm(area):
     for url in OVERPASS:
         try:
             r = requests.post(url, data={"data": q}, timeout=180, headers=UA)
-            if r.status_code == 200:
+            try:                                       # some mirrors answer 200 with an HTML error page
+                n_el = len(r.json()["elements"]) if r.status_code == 200 else 0
+            except (ValueError, KeyError):
+                n_el = 0
+            if n_el:
                 target.write_text(r.text, encoding="utf-8")
                 note("osm", file=target.name, source=f"OpenStreetMap via Overpass ({url})",
                      licence="ODbL; © OpenStreetMap contributors")
-                print("OSM: saved from", url); return
-        except requests.RequestException:
-            pass
+                print(f"OSM: saved {n_el} elements from", url); return
+            print(f"OSM: {url} gave HTTP {r.status_code} without data, trying the next server")
+        except requests.RequestException as e:
+            print(f"OSM: {url} failed ({type(e).__name__})")
     print("OSM: all Overpass servers failed; export a GeoJSON from overpass-turbo.eu instead")
 
 

@@ -1,17 +1,17 @@
 # Datasets
 
-**The 4 open datasets are included in this package in `data/raw/open/` (ready to use). FIRMS is the only one still to download.**
+**Study area (since 21 Dec 2026): box A, Pykara–Pine Forest–Kadasholai, centre 11.455 N 76.655 E, chosen with `--pick-box` from FIRMS (232 fire cell-days on burnable cells, balanced years: 141 train ≤ 2024 / 55 calibration 2025 / 36 test 2026). All 5 open datasets are downloaded. The OSM and weather files of the old Ooty box are kept in `data/raw/open/old_box_11.41_76.7/`.**
 
 Priority: organisers' core data (mandatory, `data/raw/core/`) > open data (`data/raw/open/`) > synthetic.
 All downloads are one-off; Fireline runs offline from disk.
 
 | # | Dataset | File name in `data/raw/open/` | Status | Licence / credit |
 |---|---|---|---|---|
-| 1 | Copernicus GLO-30 DEM (30 m, tile N11 E076, covers 11–12°N 76–77°E; Ooty box 1,914–2,633 m) | `Copernicus_DSM_10_N11_00_E076_00_DEM.tif` | ✅ | Copernicus DEM licence; © DLR 2010-2014, © Airbus 2014-2018; via OpenTopography |
+| 1 | Copernicus GLO-30 DEM (30 m, tile N11 E076, covers 11–12°N 76–77°E; box A 1,454–2,308 m) | `Copernicus_DSM_10_N11_00_E076_00_DEM.tif` | ✅ | Copernicus DEM licence; © DLR 2010-2014, © Airbus 2014-2018; via OpenTopography |
 | 2 | ESA WorldCover 2021 v200 (10 m, tile N09E075) | `ESA_WorldCover_10m_2021_v200_N09E075_Map.tif` | ✅ | CC BY 4.0; "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium" |
-| 3 | OpenStreetMap (roads, water, buildings, 19 villages) via Overpass | `osm_nilgiris.geojson` | ✅ | ODbL; © OpenStreetMap contributors |
-| 4 | Open-Meteo historical (ERA5-seamless), Ooty 11.40N 76.70E, hourly 2012-01-20 → 2026-12-14, 130,632 rows, 7 variables, m/s | `openmeteo_hourly.csv` (rename from `open-meteo-11.40N76.70E2231m.csv`) | ✅ | CC BY 4.0; Open-Meteo; Hersbach et al. 2023 (ERA5) |
-| 5 | NASA FIRMS VIIRS 375 m (S-NPP, NOAA-20, NOAA-21), Nilgiris 76.2–77.1E 11.2–11.7N, fire season | `firms_viirs.csv` | ❌ key ready, not downloaded | NASA open data; cite FIRMS |
+| 3 | OpenStreetMap via Overpass, box A + 1 km (195 elements: 73 roads, 7 water, 34 buildings, 2 villages) | `osm.json` | ✅ 21 Dec | ODbL; © OpenStreetMap contributors |
+| 4 | Open-Meteo historical (ERA5-seamless), box A centre 11.455N 76.655E, hourly 2012-01-20 → 2026-12-15, 130,656 rows, 7 variables, m/s | `openmeteo_hourly.csv` | ✅ 21 Dec | CC BY 4.0; Open-Meteo; Hersbach et al. 2023 (ERA5) |
+| 5 | NASA FIRMS VIIRS 375 m (S-NPP, NOAA-20, NOAA-21), Nilgiris 76.2–77.1E 11.2–11.7N, Jan–May 2012–2026, 11,124 vegetation detections (8 non-vegetation dropped); 237 cell-days (confidence n/h) inside box A | `firms_viirs.csv` | ✅ 20 Dec | NASA open data; cite FIRMS |
 | — | Sentinel-2 NDMI (fuel moisture), optional | `*ndmi*.tif` | optional | "Contains modified Copernicus Sentinel data [year]" |
 | — | Organisers' core datasets | `data/raw/core/*.csv` | ⏳ not released | per organisers |
 
@@ -30,7 +30,8 @@ All downloads are one-off; Fireline runs offline from disk.
 ## Notes for the methods/limitations section
 - DEM is a surface model (includes canopy and buildings): forest heights read a few metres high; slope OK.
   Vertical accuracy < 4 m absolute (90 %), EGM2008 heights (Copernicus DEM handbook v6.1).
-- ERA5 is ~10 km resolution: one weather series for the 6.4 km grid; wind gusts are smoothed (max 6.3 m/s).
+- ERA5 is ~10 km resolution: one weather series for the 6.4 km grid; wind gusts are smoothed (max ~6 m/s).
+- Box A land cover (WorldCover, 100 m mode): tree cover 56 % (→ plantation/shola, not separable), grassland 28 %, cropland 10 % (→ scrub), water 4 % (OSM names Pykara reservoir, Kamarajar Dam, Sandynulla Lake), built-up 2 %.
 - Fire season confirmed by data: Feb–Mar driest (RH ≈ 62 %, 18–40 mm/month); Jun–Aug RH ≈ 87 %, > 200 mm.
 - FIRMS 375 m pixel ≈ 4 × 4 Fireline cells; detections can include non-wildfire burns (filtered by land cover).
 - Not used (by decision): Copernicus burned area (downloads paused, continent-sized files), WeatherNext 2

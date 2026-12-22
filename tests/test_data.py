@@ -125,3 +125,22 @@ def test_real_scenarios_apply_only_to_their_grid(tmp_path):
     sc = scenario_for(g, "long_burn", f)
     assert sc["ignition"] == (20, 40) and sc["wind_from"] == 200.0 and sc["roster"]["n_crews"] == 1
     assert SCENARIOS["long_burn"]["ignition"] == (10, 42)  # built-in values untouched
+
+
+def test_osm_skips_mirror_that_answers_200_with_an_error_page(tmp_path, monkeypatch, capsys):
+    fo = load_script("fetch_open_data")
+    monkeypatch.setattr(fo, "OUT", tmp_path)
+
+    class Resp:
+        def __init__(self, text):
+            self.status_code, self.text = 200, text
+
+        def json(self):
+            return json.loads(self.text)
+    answers = iter([Resp("<html><p>Error: runtime error: open64 ...</p></html>"),     # mirror with a broken db
+                    Resp(json.dumps({"elements": [{"type": "node", "lat": 11.4, "lon": 76.6, "tags": {}}]}))])
+    monkeypatch.setattr(fo.requests, "post", lambda *a, **k: next(answers))
+    fo.fetch_osm(dict(center_lat=11.455, center_lon=76.655))
+    saved = json.loads((tmp_path / "osm.json").read_text(encoding="utf-8"))
+    assert len(saved["elements"]) == 1                                             # the second server's data
+    assert "without data" in capsys.readouterr().out
