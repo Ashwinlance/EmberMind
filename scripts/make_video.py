@@ -71,8 +71,8 @@ def dress(fig, title, sub, line, caption=None, w=1280, h=720):
                 font=dict(size=int(22 * s), color=FG)),
            dict(text="SIMULATED", x=0.99, y=0.99, xref="paper", yref="paper", xanchor="right", yanchor="top",
                 showarrow=False, font=dict(size=int(26 * s), color="rgba(255,120,60,0.85)")),
-           dict(text="simplified physics · not a forecast · nothing is dispatched",
-                x=0.99, y=0.945, xref="paper", yref="paper", xanchor="right", yanchor="top", showarrow=False,
+           dict(text="simplified physics · not a forecast · nothing is dispatched",   # below the subtitle line
+                x=0.99, y=0.905, xref="paper", yref="paper", xanchor="right", yanchor="top", showarrow=False,
                 font=dict(size=int(12 * s), color="#bbbbbb")),
            dict(text=line, x=0.01, y=0.01, xref="paper", yref="paper", xanchor="left", yanchor="bottom",
                 showarrow=False, font=dict(size=int(12 * s), color="#bbbbbb"))]
@@ -182,22 +182,35 @@ def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, w=1280, h
 
 
 def render(shots, poster, path, w, h, batch=12):
+    """PNG per shot (kaleido) -> MP4. Frames are kept next to the output, not in %TEMP% (a temp cleaner or
+    sleep can remove them mid-run), and the MP4 is written to a .part file that replaces the old video only
+    once it is complete, so a failed run never destroys a good video."""
     import imageio.v2 as imageio
     import plotly.io as pio
     path.parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    with tempfile.TemporaryDirectory() as tmp:
+    part = path.with_name(path.stem + ".part.mp4")
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".frames_") as tmp:
         files = [str(Path(tmp) / f"f{i:04d}.png") for i in range(len(shots))]
         for i in range(0, len(shots), batch):
             pio.write_images([s[0] for s in shots[i:i + batch]], files[i:i + batch], width=w, height=h)
             done = min(i + batch, len(shots))
             print(f"  rendered {done}/{len(shots)} images ({time.time() - t0:.0f} s)", flush=True)
-        with imageio.get_writer(path, fps=FPS, codec="libx264", quality=8, pixelformat="yuv420p",
-                                macro_block_size=8) as v:
-            for f, (_, n) in zip(files, shots):
-                img = imageio.imread(f)[..., :3]
-                for _ in range(n):
-                    v.append_data(img)
+        missing = [f for f in files if not Path(f).exists()]
+        if missing:
+            raise RuntimeError(f"{len(missing)} frame images went missing before encoding (first: {missing[0]}); "
+                               f"the existing {path.name} is unchanged")
+        try:
+            with imageio.get_writer(part, fps=FPS, codec="libx264", quality=8, pixelformat="yuv420p",
+                                    macro_block_size=8) as v:
+                for f, (_, n) in zip(files, shots):
+                    img = imageio.imread(f)[..., :3]
+                    for _ in range(n):
+                        v.append_data(img)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        os.replace(part, path)
         pp = path.parent / ("poster_quick.png" if path.stem.endswith("_quick") else "poster.png")
         pp.write_bytes(Path(files[poster]).read_bytes())
     secs = sum(n for _, n in shots) / FPS

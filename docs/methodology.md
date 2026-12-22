@@ -102,13 +102,13 @@ Both cases are reported.
 At hour 2 the adapted planner also reaches fire B sooner (97 vs 124 min), uses 10% less water and spends fewer
 unit-minutes in the danger zone (173 vs 198). At hour 12, with two large fires and only 2 engines and 1 crew,
 neither plan changes much. The ablation finds the **new forecast alone** best in both cases (1228 and 1187 ha);
-at hour 12 it puts units in the danger zone longer than the full adaptation (113 vs 77 unit-min), so triage and
-pull-backs trade a little burned area for safety. Re-planning at the disruption takes 43–65 ms.
+hour 12 is a tie on burned area, and there the full adaptation's benefit is a third fewer unit-minutes in danger
+than "original + new forecast" (77 vs 113), so triage and pull-backs trade a little burned area for safety. Re-planning at the disruption takes 43–65 ms.
 
 **Before / after the move to real terrain** (same code): on the synthetic grid the adaptation won at both times
 (hour 2 −20%, 9/10; hour 12 −49%, 9/10). Baseline vs optimised changed the other way: synthetic −4% to −52%
-with losing seeds in long_burn (5) and upslope (4); box A −17% to −57% with no losing seeds where the fire lasts,
-and ties where it is contained in 20–40 min.
+with losing seeds in long_burn (5) and upslope (4); on box A: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
+The 40 runs are the four scenarios where the fire lasts; the two where it is contained in 20–40 min are ties.
 
 ## Graphics (`render.py`, `render3d.py`)
 One palette drives the 2D maps, the 3D view, the legend and the video. Burning cells are coloured by intensity (4
@@ -125,8 +125,9 @@ tiles, no CDN, so it runs offline.
 - "Protects up to X" is an upper bound: fire can route around a single firebreak cell.
 - Synthetic data proves the pipeline, not real-world skill. The real-terrain results use assumed fuel and unit
   parameters, so they are not validated against real fire perimeters either.
-- Fog-of-war results: on box A the filter learns the hidden parameters within an hour with either drone (spread
-  error 0.4 → 0.02–0.08), and the active drone is no better than a patrol drone (684 vs 677 ha). The earlier
+- Fog-of-war results (4 seeds only): on box A the filter learns the hidden parameters within an hour with either
+  drone (spread error 0.4 → 0.02–0.08), and learning cuts burned area by 14–15% against not learning (4/4 seeds).
+  The active drone is no better than a patrol drone (684 vs 677 ha, 2–2 seeds). The earlier
   synthetic-grid finding ("~3× better estimates after 1 h") does not hold on the real map.
 - The ignition model's probabilities are no sharper than the base rate (Brier = prevalence); use it to rank
   cells, not as a probability.

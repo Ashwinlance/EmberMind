@@ -10,7 +10,7 @@ Simulation-first: one engine drives both the experiments and the interface.
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports (≈3 min; --quick ≈40 s)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 58 behaviour, constraint, comms, wind-shift, graphics and video tests
+python -m pytest -q        # 59 behaviour, constraint, comms, wind-shift, graphics and video tests
 python scripts/make_video.py    # backup demo video -> reports/video/ (≈5 min, needs kaleido + Chrome)
 ```
 
@@ -20,9 +20,15 @@ FIRMS files (see `docs/DATASETS.md`); just run `python run_all.py`. Fuel moistur
 
 **Using the organisers' datasets:** put the organisers' core files in `data/raw/core/`, adapt column names in `fireline/preprocess.py` (and `model.py` for the historical ignitions), then rerun `run_all.py`. Core data has priority over the open data, which has priority over the synthetic stand-in (used by the tests).
 
-**Headline results (SIMULATED, box A, 10 seeds):** optimised vs nearest-fire baseline −17% to −57% burned area,
-10/10 seeds, in the four scenarios where the fire lasts; ties where it is out in 20–40 min. 12th-hour wind shift:
-adapted vs original −10% at hour 2 (8/10 seeds) and a tie at hour 12 (6/10). Details and losing seeds: `docs/STATUS.md`.
+*Fireline learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews out of danger,
+tested on real Nilgiris terrain.*
+
+**Headline results (SIMULATED, box A, 10 seeds per scenario):** optimised vs nearest-fire baseline: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
+The 40 runs are the four scenarios where the fire lasts; the two where any plan contains it in 20–40 min are ties.
+12th-hour wind shift: adapted vs original −10% at hour 2 (8/10 seeds). Hour 12 is a tie on burned area; the
+benefit there is a third fewer unit-minutes in danger than "original + new forecast" (77 vs 113). Fog of war
+(4 seeds): learning the hidden spread rate burns 14% less than not learning (4/4). Details and losing seeds:
+`docs/STATUS.md`.
 
 | Path | What |
 |---|---|

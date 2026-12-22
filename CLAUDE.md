@@ -11,7 +11,7 @@ Solo hackathon project by Lance. Brief: `docs/BRIEF.md`. 12th-hour challenge: `d
 1. **Plan before building.** For any task bigger than a small fix: write the plan in a few lines, then
    wait for Lance to say "build". Do not start large changes on your own.
 2. **One task at a time, in `docs/ROADMAP.md` order.** Mark it done there when its acceptance checks pass.
-3. **Tests must stay green**: `python -m pytest -q` (58 tests today). Add tests for every new rule.
+3. **Tests must stay green**: `python -m pytest -q` (59 tests today). Add tests for every new rule.
 4. **Commit after each finished task** with a clear message. Never commit `data/`, `models/`,
    `reports/`, `keys.env`, `.cdsapirc` (already in `.gitignore`).
 5. **Never print, log or commit API keys.** Keys live only in `keys.env` (read via `fireline/keys.py`).

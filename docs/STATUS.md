@@ -4,16 +4,16 @@ Study area: **box A, Pykara–Pine Forest–Kadasholai** (centre 11.455 N, 76.65
 95% burnable). Grid `processed_open_data`, hash `702cd385b21f8d36`. All numbers below are **SIMULATED** on
 this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are kept in `reports/synthetic/`.
 
-## Built and tested (58 tests passing)
+## Built and tested (59 tests passing)
 | Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |
 | Units: engines, crews, drone; terrain-cost Dijkstra; water/shift capacity; refill/rest cooldown; retreat; no double-booking | `agents.py` | constraint tests |
-| Baseline (nearest fire) vs Optimised (3 h look-ahead, spread-tree value, Hungarian, reasons) | `strategy.py` | burned area −57% steady, −39% wind_shift, −27% long_burn, −17% strong; 10/10 seeds each. Ties in real_day and upslope (both contained in 20–40 min) |
+| Baseline (nearest fire) vs Optimised (3 h look-ahead, spread-tree value, Hungarian, reasons) | `strategy.py` | Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%). Per scenario −57% steady, −39% wind_shift, −27% long_burn, −17% strong. Ties in real_day and upslope (both contained in 20–40 min) |
 | Robust planner: 12 futures, confidence routing AUTO/FLAG/HOLD, HOLD → drone verification | `strategy.py::Robust` | synthetic grid only: under fog −4 to −9% burned vs Optimised, worse with perfect info; not re-measured on box A |
 | Commander tab: approve/reject held firebreaks, expiry, audit log | `app.py`, `world.py` | test_commander_approval_flow |
-| Fog of war: hidden truth, 30 particles, viewshed towers, active drone (goes where particles disagree) | `belief.py` | filter learns: spread error 0.4 → 0.02–0.08 after 1 h. Active drone is **not** better than a patrol drone here (684 vs 677 ha) |
-| Comms: chain of command, escalations, SITREP, after-action report, radio dead zones (line of sight), drone relay, CAP 1.2 XML (status Exercise) | `comms.py` | relay: mean delay 25.6 → 2.0 min; offline 822 → 298 unit-min; radio covers 57% of the grid |
+| Fog of war: hidden truth, 30 particles, viewshed towers, active drone (goes where particles disagree) | `belief.py` | 4 seeds: learning vs not learning the hidden spread: 800 → 677–684 ha burned (−14 to −15%, 4/4 seeds), half the gap to perfect information (551); spread error 0.4 → 0.02–0.08 after 1 h. Active drone is **not** better than a patrol drone (2–2 seeds) |
+| Comms: chain of command, escalations, SITREP, after-action report, radio dead zones (line of sight), drone relay, CAP 1.2 XML (status Exercise) | `comms.py` | relay: mean delay 25.6 → 2.0 min; offline 822.5 → 297.5 unit-min; radio covers 57% of the grid |
 | Data: cleaning pipeline + quality report; open-data builder (DEM, WorldCover, OSM, Open-Meteo, FIRMS); keys.env; per-grid scenario tuning | `preprocess.py`, `opendata.py`, `keys.py`, `scripts/` | box A built from 5 real datasets; `scripts/tune_scenarios.py` → `configs/real_scenarios.json` |
 | ML: ignition probability, time split, baselines, calibration | `model.py` | trained on 232 real fire cell-days; 2026 test (36 positives): ROC-AUC trees 0.870, logistic 0.856, rule index 0.634 |
 | Evaluation: multi-seed comparison, ablation, replay by run id | `evaluate.py` | `reports/` |
@@ -35,8 +35,9 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
   (−10%, 8/10) and ties at hour 12 (−0%, 6/10). Baseline vs optimised went the other way: the synthetic
   grid had losing seeds (long_burn −4% with 5 losses, upslope −10% with 4); box A has none.
 - **Forecast-only beats the full adaptation.** In the ablation, "original + new forecast" burns the least
-  (1228 ha at hour 2, 1187 at hour 12, vs adapted 1271 and 1268). At hour 12 it also puts units in the
-  danger zone longer (113 vs 77 unit-min). Triage and pull-backs trade some burned area for safety.
+  (1228 ha at hour 2, 1187 at hour 12, vs adapted 1271 and 1268). Hour 12 is a tie on burned area between
+  adapted and original; the benefit of the full adaptation there is a third fewer unit-minutes in danger than
+  "original + new forecast" (77 vs 113). Triage and pull-backs trade some burned area for safety.
 - **Adapted vs baseline at hour 12 is only −3%** (8/10, loses seeds 2 and 3): with 2 engines and 1 crew
   against two big fires, no plan does much.
 - **Fog of war: the old "active drone ~3× better" claim does not hold on box A.** Both drones learn the
