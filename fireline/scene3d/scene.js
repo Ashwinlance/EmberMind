@@ -360,7 +360,8 @@ class FireScene {
       if (drag[2]) { const k = v.dist * .0016, s = Math.sin(v.turn), o = Math.cos(v.turn); v.x -= (dx * o + dy * s) * k; v.z -= (-dx * s + dy * o) * k; this.setFollow(false); }
       else { v.turn -= dx * .006; v.tilt = clamp(v.tilt - dy * .005, .02, 1.42); } drag[0] = e.clientX; drag[1] = e.clientY; };
     c.onpointerup = c.onpointercancel = () => { drag = null; }; c.oncontextmenu = e => e.preventDefault();
-    c.addEventListener("wheel", e => { e.preventDefault(); v.dist = clamp(v.dist * Math.exp(e.deltaY * .001), 9, 130); this.goal = null; }, { passive: false });
+    c.onpointerleave = () => { if (!drag) c.blur(); };                  // the wheel zooms only after a click, else it scrolls the page
+    c.addEventListener("wheel", e => { if (c.getRootNode().activeElement !== c) return; e.preventDefault(); v.dist = clamp(v.dist * Math.exp(e.deltaY * .001), 9, 130); this.goal = null; }, { passive: false });
     c.onkeydown = e => { const k = { ArrowLeft: ["turn", .1], ArrowRight: ["turn", -.1], ArrowUp: ["tilt", -.06], ArrowDown: ["tilt", .06], "+": ["dist", -4], "-": ["dist", 4] }[e.key]; if (k) { e.preventDefault(); v[k[0]] += k[1]; v.tilt = clamp(v.tilt, .02, 1.42); v.dist = clamp(v.dist, 9, 130); this.goal = null; } };
     this.box.querySelectorAll("button").forEach(b => { b.onclick = () => b.dataset.c ? this.camera(b.dataset.c) : b.dataset.a === "play" ? this.play(!this.playing) : b.dataset.a === "orbit" ? this.orbit(!this.orbiting) : this.setSpeed(this.speed >= 4 ? 1 : this.speed * 2); });
     this.$("input").oninput = e => { this.step = +e.target.value; this.play(false); };

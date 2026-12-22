@@ -4,7 +4,7 @@ Study area: **box A, Pykara–Pine Forest–Kadasholai** (centre 11.455 N, 76.65
 95% burnable). Grid `processed_open_data`, hash `702cd385b21f8d36`. All numbers below are **SIMULATED** on
 this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are kept in `reports/synthetic/`.
 
-## Built and tested (59 tests passing)
+## Built and tested (68 tests passing)
 | Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |
@@ -21,7 +21,8 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
 | Multi-fire triage: fires = connected burnt areas; every dangerous fire gets its best-placed unit | `strategy.py` | test; ablation in wind_shift.md |
 | Weather-aware rule risk index (windward slopes × fire-danger factor) | `grid.py` | test |
 | **Graphics**: 3D terrain (per-cell colours, units, trails, fires A/B, wind cone), camera presets, in-browser Play, colour layers (risk, predicted arrival, radio dead zones, newly at risk), one palette for 2D/3D/legend/video, light/dark templates, KPI header, fire-front outline, Results bars | `render.py`, `render3d.py`, `app.py` | `tests/test_render.py` (13); animation < 3 MB |
-| Backup video: 39 s MP4 of the long_burn run on box A (orbit, hours 0–12, disruption, adapted response, end card) | `scripts/make_video.py` | `reports/video/long_burn_wind_shift.mp4` + `poster.png`; `tests/test_video.py` |
+| **Realistic view** (default in Simulation, Command, Wind shift): Sentinel-2 photo of 22 Jan 2026 (10 m) on the 30 m DEM, sun and haze, lake from the 10 m land cover, animated flames, smoke drifting with the simulated wind, black burnt ground, blue-green suppressed ground, trees, vehicles, 1–3 runs side by side with own Play, time slider and cameras. Only drawn: fire, units, wind and numbers are the simulation's own frames. Flames, smoke, trees and vehicles are illustrative, not to scale | `realistic.py`, `scene3d/scene.js`, three.js 0.159 (MIT) | `tests/test_realistic.py` (9); ~600 kB per view; 33–71 frames/s with two maps on this laptop's Intel graphics |
+| Backup video: 39 s MP4 of the long_burn run on box A in the Realistic view (fly-out from fire A, hours 0–12, disruption, original and adapted side by side, end card) | `scripts/make_video.py` | `reports/video/long_burn_wind_shift.mp4` + `poster.png`; `tests/test_video.py` |
 
 ## Not built
 - Task 6 final pass: the Wi-Fi-off UI test, packaging and demo rehearsal.

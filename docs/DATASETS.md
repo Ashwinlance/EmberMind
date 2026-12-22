@@ -12,6 +12,7 @@ All downloads are one-off; Fireline runs offline from disk.
 | 3 | OpenStreetMap via Overpass, box A + 1 km (195 elements: 73 roads, 7 water, 34 buildings, 2 villages) | `osm.json` | ✅ 21 Dec | ODbL; © OpenStreetMap contributors |
 | 4 | Open-Meteo historical (ERA5-seamless), box A centre 11.455N 76.655E, hourly 2012-01-20 → 2026-12-15, 130,656 rows, 7 variables, m/s | `openmeteo_hourly.csv` | ✅ 21 Dec | CC BY 4.0; Open-Meteo; Hersbach et al. 2023 (ERA5) |
 | 5 | NASA FIRMS VIIRS 375 m (S-NPP, NOAA-20, NOAA-21), Nilgiris 76.2–77.1E 11.2–11.7N, Jan–May 2012–2026, 11,124 vegetation detections (8 non-vegetation dropped); 237 cell-days (confidence n/h) inside box A | `firms_viirs.csv` | ✅ 20 Dec | NASA open data; cite FIRMS |
+| 6 | Sentinel-2 L2A true-colour photo, tile 43PFN, 22 Jan 2026 (scene S2B_43PFN_20260122_0_L2A, 0.82 % cloud): box A at 10 m and the 3 × 3 boxes around it at 30 m. **Drawing only** (Realistic view), never an input to the simulation. `python scripts/fetch_satellite.py` | `satellite_box.jpg`, `satellite_around.jpg`, `satellite_box.json` | ✅ 22 Dec | free and open Copernicus Sentinel data; "Contains modified Copernicus Sentinel data 2026" |
 | — | Sentinel-2 NDMI (fuel moisture), optional | `*ndmi*.tif` | optional | "Contains modified Copernicus Sentinel data [year]" |
 | — | Organisers' core datasets | `data/raw/core/*.csv` | ⏳ not released | per organisers |
 

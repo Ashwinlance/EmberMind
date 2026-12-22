@@ -10,8 +10,9 @@ Simulation-first: one engine drives both the experiments and the interface.
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports (≈3 min; --quick ≈40 s)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 59 behaviour, constraint, comms, wind-shift, graphics and video tests
-python scripts/make_video.py    # backup demo video -> reports/video/ (≈5 min, needs kaleido + Chrome)
+python -m pytest -q        # 68 behaviour, constraint, comms, wind-shift, graphics and video tests
+python scripts/make_video.py    # backup demo video -> reports/video/ (≈3 min, needs kaleido + Chrome)
+python scripts/fetch_satellite.py   # once, needs internet: the photo for the Realistic view (already in data/)
 ```
 
 **Study area:** box A, Pykara–Pine Forest–Kadasholai (centre 11.455 N, 76.655 E), picked from the FIRMS fire
@@ -45,8 +46,9 @@ ROC-AUC (0.870 vs 0.856), logistic regression wins on PR-AUC and Brier. Details 
 | `fireline/disrupt.py` | 12th-hour wind shift: disrupt the live run, adapt, original vs adapted under identical conditions |
 | `fireline/comms.py` | chain of command, radio dead zones, drone relay, SITREP, CAP exercise files |
 | `fireline/render.py` | shared palette, 2D map frames, legend, light/dark chart templates, KPI numbers |
-| `fireline/render3d.py` | 3D terrain view, camera presets, in-browser Play (Plotly frames) |
-| `app.py` | G9/G10: interface with side-by-side runs, 2D/3D, colour layers, scripted wind shift, decision reasons |
+| `fireline/realistic.py`, `fireline/scene3d/` | Realistic view: satellite photo on the real terrain, flames, smoke, burnt ground, vehicles (three.js, stored in the project) |
+| `fireline/render3d.py` | plain 3D terrain view, camera presets, in-browser Play (Plotly frames) |
+| `app.py` | G9/G10: interface with side-by-side runs, Realistic/3D/2D views, colour layers, scripted wind shift, decision reasons |
 | `scripts/make_video.py` | backup demo video (MP4 + poster) from the real-map long_burn run |
 | `docs/methodology.md` | equations, assumptions, limitations |
 

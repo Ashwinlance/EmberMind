@@ -1,19 +1,21 @@
-"""Backup video: the 12th-hour wind shift on the current grid, drawn with the app's own 3D view.
+"""Backup video: the 12th-hour wind shift on the current grid, filmed in the app's own Realistic view.
 
     python scripts/make_video.py              # long_burn (disruption at hour 12), seed 0, ~40 s, 1280 x 720
     python scripts/make_video.py --quick      # short low-resolution test clip
     python scripts/make_video.py --seed 3
 
-Storyboard: orbit over the terrain with fire A burning -> hours 0-12 sped up -> hold at the disruption with
-a caption -> the ADAPTED response (with the ORIGINAL strategy's burned area alongside) -> end card.
+Storyboard: fly out from fire A -> hours 0-12 sped up -> hold at the disruption with a caption -> the ORIGINAL and
+the ADAPTED strategy side by side under the same conditions -> end card with the result of this run and of all seeds.
 If fire 1 is already out at hour 12, it falls back to the steady case (disruption at hour 2) and says so.
-Writes reports/video/<case>_wind_shift.mp4 (H.264) and poster.png. Offline: kaleido drives the Chrome
-already on this laptop; imageio-ffmpeg brings its own ffmpeg. Every frame carries a SIMULATED watermark
-and the REAL/ASSUMED line for the terrain layers.
+Writes reports/video/<case>_wind_shift.mp4 (H.264) and poster.png. Offline: the Chrome already on this laptop draws
+the frames (driven by choreographer, which comes with kaleido); imageio-ffmpeg brings its own ffmpeg. Every frame
+carries a SIMULATED watermark and the REAL/ASSUMED line for the terrain layers.
 """
 import argparse
+import asyncio
+import base64
+import html
 import json
-import math
 import os
 import sys
 import tempfile
@@ -23,17 +25,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import plotly.graph_objects as go  # noqa: E402
-
 from fireline.disrupt import Disruption, run_comparison  # noqa: E402
 from fireline.pipeline import current_grid, current_risk  # noqa: E402
-from fireline.render3d import CAMERAS, terrain_figure, view_3d  # noqa: E402
+from fireline.realistic import ground, scene_data, scene_js  # noqa: E402
 
 OUT = Path("reports/video")
-FPS = 15
-BG, FG, WIND = "#0e1117", "#f0f0f0", "#4fc3f7"
+FPS = 24
 CASES = {"long_burn": 72, "steady": 12}          # disruption step per case (hour 12 / hour 2)
+WIDE = dict(x=2, z=-3, tilt=.98, dist=60, turn=-.45)           # cameras: target cell, tilt, distance, direction
+PAIR = dict(x=-9, z=-2, tilt=.86, dist=100, turn=-.15)          # two tall halves need more distance
+PAIR2 = dict(x=-10, z=-1, tilt=.86, dist=100, turn=.08)
 
 
 def data_line(grid):
@@ -55,36 +56,6 @@ def clock(step):
     return f"hour {step // 6}:{(step % 6) * 10:02d}"
 
 
-def camera(angle_deg, z=0.6, r=1.3):          # closer than the app: 16:9 frames are wide
-    a = math.radians(angle_deg)
-    return dict(eye=dict(x=r * math.cos(a), y=r * math.sin(a), z=z), up=dict(x=0, y=0, z=1))
-
-
-A0 = math.degrees(math.atan2(CAMERAS["oblique"]["eye"]["y"], CAMERAS["oblique"]["eye"]["x"]))   # app's view
-
-
-def dress(fig, title, sub, line, caption=None, w=1280, h=720):
-    """Dark video layout + title, SIMULATED watermark, data line and an optional caption bar."""
-    s = w / 1280
-    ann = [dict(text=f"<b>{title}</b><br><span style='font-size:{int(15 * s)}px'>{sub}</span>", x=0.01, y=0.99,
-                xref="paper", yref="paper", xanchor="left", yanchor="top", showarrow=False, align="left",
-                font=dict(size=int(22 * s), color=FG)),
-           dict(text="SIMULATED", x=0.99, y=0.99, xref="paper", yref="paper", xanchor="right", yanchor="top",
-                showarrow=False, font=dict(size=int(26 * s), color="rgba(255,120,60,0.85)")),
-           dict(text="simplified physics · not a forecast · nothing is dispatched",   # below the subtitle line
-                x=0.99, y=0.905, xref="paper", yref="paper", xanchor="right", yanchor="top", showarrow=False,
-                font=dict(size=int(12 * s), color="#bbbbbb")),
-           dict(text=line, x=0.01, y=0.01, xref="paper", yref="paper", xanchor="left", yanchor="bottom",
-                showarrow=False, font=dict(size=int(12 * s), color="#bbbbbb"))]
-    if caption:
-        ann.append(dict(text=f"<b>{caption}</b>", x=0.5, y=0.08, xref="paper", yref="paper", xanchor="center",
-                        showarrow=False, bgcolor="rgba(122,31,0,0.9)", borderpad=8,
-                        font=dict(size=int(20 * s), color="white")))
-    fig.update_layout(width=w, height=h, paper_bgcolor=BG, plot_bgcolor=BG, title=None, annotations=ann,
-                      margin=dict(l=0, r=0, t=0, b=0))
-    return fig
-
-
 def seed_summary(case, at):
     """Original vs adapted over all seeds from reports/wind_shift.csv (None if that report is missing)."""
     p, g = Path("reports/wind_shift.csv"), Path("data/processed/grid_stack.npz")
@@ -100,121 +71,172 @@ def seed_summary(case, at):
                 better=int((t.adapted < t.original).sum()), worse=int((t.adapted > t.original).sum()))
 
 
-def end_card(case, at, seed, res, line, w=1280, h=720):
-    runs = res["runs"]
-    names = [k for k in ("original", "adapted", "baseline") if k in runs]
-    vals = [runs[k]["metrics"]["additional_burned_ha"] for k in names]
-    fig = go.Figure(go.Bar(x=[n.upper() for n in names], y=vals, text=[f"+{v:.0f} ha" for v in vals],
-                           textposition="outside", marker_color=["#9a9a9a", "#ff7a1a", "#5a6b8c"][:len(names)],
-                           textfont=dict(color=FG, size=int(20 * w / 1280))))
-    s = seed_summary(case, at)
-    allseeds = (f"All {s['n']} seeds (reports/wind_shift.md): original +{s['orig']:.0f} ha, adapted +{s['adapt']:.0f} ha "
-                f"on average; adapted better in {s['better']}, worse in {s['worse']}." if s else
-                "Run python run_all.py for the all-seeds result (reports/wind_shift.md).")
-    s_ = w / 1280
-    fig.update_layout(xaxis=dict(color=FG, tickfont=dict(size=int(18 * s_)), domain=[0.08, 0.97]),
-                      yaxis=dict(color=FG, title=dict(text="additional burned after the shift (ha)",
-                                                      font=dict(size=int(16 * s_))),
-                                 tickfont=dict(size=int(14 * s_)), gridcolor="#333",
-                                 range=[0, max(vals + [1]) * 1.25], domain=[0.12, 0.8]),
-                      font=dict(color=FG))
-    return dress(fig, f"After the shift: this run (seed {seed})", allseeds, line, w=w, h=h)   # margins 0: paper = frame
+def glide(a, b, u):
+    """Camera between a and b with a soft start and stop (u = 0..1)."""
+    u = u * u * (3 - 2 * u)
+    return {k: a[k] + (b[k] - a[k]) * u for k in a}
 
 
-def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, w=1280, h=720, exag=2.5):
-    """[(figure, n_video_frames)] for the whole clip. Runs the comparison once (record=True)."""
+def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, h=720):
+    """-> dict(acts, frames, poster, case, line). `acts` are scenes for scene.js; every video frame says which act,
+    which (fractional) simulation step, which camera and which words. Runs the comparison once."""
     at = CASES[case]
     res = run_comparison(grid, case, seed, Disruption(at_step=at), steps=144, risk=risk, record=True)
     if not res["fire1_active"] and case == "long_burn":
         print(f"long_burn: fire 1 is already out at hour 12 on this grid (seed {seed}); using steady at hour 2")
-        return storyboard(grid, "steady", seed, risk, quick, w, h, exag)
-    base, line = terrain_figure(grid), data_line(grid)
+        return storyboard(grid, "steady", seed, risk, quick, h)
     prefix, R = res["prefix_frames"], res["runs"]
-    ev, b0 = R["adapted"]["event"], res["burned_at_disruption"]
-    sec = (lambda s: max(1, round(s * FPS)))          # seconds -> video frames
-    stride = 6 if quick else 1
-    shots = []
+    orig, adap, ev, b0 = R["original"]["frames"], R["adapted"]["frames"], R["adapted"]["event"], res["burned_at_disruption"]
+    land = ground(grid)
+    acts = [scene_data(land, {"a": prefix}, {"a": "OPTIMISED strategy"}, height=h),
+            scene_data(land, {"o": orig, "a": adap}, {"o": "ORIGINAL strategy", "a": "ADAPTED strategy"},
+                       ignition=ev["ignition"], height=h, minutes="+{t} min", relative_time=True)]
+    frames, speed = [], .12 if quick else 1
 
-    def shot(fr, title, sub, cam, caption=None, ign=None):
-        f = view_3d(base, grid, fr, None, ign, exaggeration=exag)
-        f.update_layout(scene_camera=cam)
-        return dress(f, title, sub, line, caption, w, h)
+    def add(seconds, act, words, steps=(0, 0), cams=(WIDE, WIDE)):
+        n = max(2, round(seconds * speed * FPS))
+        for i in range(n):
+            u = i / (n - 1)
+            step = steps[0] + (steps[1] - steps[0]) * u
+            frames.append(dict(act=act, step=round(step, 3), time=round(len(frames) / FPS, 3),
+                               view=glide(*cams, u), **words(int(step))))
 
     def wind(fr):
         x = fr["weather"]
         return f"wind {x['wind_speed']:.0f} m/s from {x['wind_from']:.0f}°"
 
-    head = f"Fireline · {case} · 12th-hour wind shift" if case == "long_burn" else f"Fireline · {case} · wind shift at hour 2"
-    # 1. orbit with fire A burning
-    fa = prefix[min(6, len(prefix) - 1)]
-    n_orbit = 4 if quick else 24
-    for i in range(n_orbit):
-        shots.append((shot(fa, head, f"{clock(fa['step'])} · fire A burning · {wind(fa)}",
-                           camera(A0 - 40 + 40 * i / max(n_orbit - 1, 1))), sec(4 / n_orbit)))
-    # 2. hours 0 .. disruption, sped up
-    pre = prefix[::stride]
-    for fr in pre:
-        shots.append((shot(fr, head, f"{clock(fr['step'])} · {fr['burned']} ha burned · {wind(fr)}", camera(A0)),
-                      sec(8 / len(pre))))
+    head = f"Fireline · {case} · " + ("12th-hour wind shift" if case == "long_burn" else "wind shift at hour 2")
+    first = min(6, len(prefix) - 1)
+    r, c = prefix[0]["first"]
+    near = dict(x=c - 31.5, z=r - 31.5, tilt=1.16, dist=21, turn=-1.0)
+    # 1. fire A close up, then fly out; 2. the hours up to the disruption, sped up
+    add(4, 0, lambda i: dict(title=head, sub=f"{clock(prefix[i]['step'])} · fire A burning · {wind(prefix[i])}"),
+        (first, first), (near, WIDE))
+    add(8, 0, lambda i: dict(title=head, sub=f"{clock(prefix[i]['step'])} · {prefix[i]['burned']} ha burned · {wind(prefix[i])}"),
+        (first, len(prefix) - 1), (WIDE, {**WIDE, "turn": -.25}))
     # 3. hold at the disruption
     wb, wa = ev["wind_before"], ev["wind_after"]
     cap = (f"{clock(at)}: wind turns from {wb[1]:.0f}° to {wa[1]:.0f}°, {wb[0]:.0f} to {wa[0]:.0f} m/s"
            + (f" · {ev['failed_unit']} fails" if ev["failed_unit"] else "")
            + (" · fire B starts ★" if ev["ignition"] else ""))
-    fr0 = R["adapted"]["frames"][0]
-    shots.append((shot(fr0, head, f"{clock(fr0['step'])} · the disruption hits · {wind(fr0)}", camera(A0), cap,
-                       ev["ignition"]), sec(3)))
-    poster = len(shots) - 1
-    # 4. adapted response, original's number alongside
-    fa_, fo = R["adapted"]["frames"], R["original"]["frames"]
-    post = list(range(1, len(fa_)))[::stride]
-    for k, j in enumerate(post):
-        fr = fa_[j]
-        orig = fo[min(j, len(fo) - 1)]["burned"] - b0
-        shots.append((shot(fr, "ADAPTED strategy after the shift",
-                           f"{clock(fr['step'])} · {wind(fr)} · additional burned: adapted +{fr['burned'] - b0} ha, "
-                           f"original +{orig} ha (same conditions, forked run)",
-                           camera(A0 + 25 * k / max(len(post) - 1, 1)), ign=ev["ignition"]),
-                      sec(20 / len(post))))
+    poster = len(frames)
+    add(3, 1, lambda i: dict(title=head, sub=f"{clock(at)} · the disruption hits · {wind(adap[0])}", caption=cap), cams=(PAIR, PAIR))
+    # 4. both strategies from identical copies of the same moment
+    n = max(len(orig), len(adap)) - 1
+
+    def words(i):
+        o, a = (f[min(i, len(f) - 1)] for f in (orig, adap))
+        return dict(title="After the shift: same moment, same conditions, two strategies",
+                    sub=f"{clock(at + i)} · {wind(a)} · burned since the shift: original +{o['burned'] - b0} ha, "
+                        f"adapted +{a['burned'] - b0} ha")
+    add(20, 1, words, (0, n), (PAIR, PAIR2))
     # 5. end card
-    shots.append((end_card(case, at, seed, res, line, w, h), sec(4)))
-    return shots, poster, case
+    s = seed_summary(case, at)
+    allseeds = (f"All {s['n']} seeds (reports/wind_shift.md): original +{s['orig']:.0f} ha, adapted +{s['adapt']:.0f} ha "
+                f"on average; adapted better in {s['better']}, worse in {s['worse']}." if s else
+                "Run python run_all.py for the all-seeds result (reports/wind_shift.md).")
+    bars = [[k.upper(), int(R[k]["metrics"]["additional_burned_ha"])] for k in ("original", "adapted", "baseline") if k in R]
+    add(4, 1, lambda i: dict(title=f"After the shift: this run (seed {seed})", sub=allseeds, bars=bars), (n, n), (PAIR2, PAIR2))
+    return dict(acts=acts, frames=frames, poster=poster, case=case, line=data_line(grid))
 
 
-def render(shots, poster, path, w, h, batch=12):
-    """PNG per shot (kaleido) -> MP4. Frames are kept next to the output, not in %TEMP% (a temp cleaner or
-    sleep can remove them mid-run), and the MP4 is written to a .part file that replaces the old video only
-    once it is complete, so a failed run never destroys a good video."""
+PAGE = """<!doctype html><meta charset="utf-8"><style>
+body{margin:0;background:#0e1117;color:#f0f0f0;font-family:system-ui,sans-serif;overflow:hidden}
+#v{position:relative;width:__W__px;height:__H__px;overflow:hidden}.act{position:absolute;inset:0;visibility:hidden}
+#v .fl{border-radius:0}#v .fl .s,#v .fl .m{display:none!important}#v .fl .t,#v .fl .w{top:74px;zoom:var(--k)}
+.o{position:absolute;z-index:5;text-shadow:0 1px 3px #000}#bar{left:0;right:0;top:0;height:calc(66px*var(--k));background:rgba(12,16,22,.80)}
+#title{left:calc(14px*var(--k));top:calc(7px*var(--k));font-size:calc(22px*var(--k));font-weight:700}
+#sub{left:calc(14px*var(--k));top:calc(37px*var(--k));font-size:calc(15px*var(--k))}
+#mark{right:calc(14px*var(--k));top:calc(4px*var(--k));font-size:calc(26px*var(--k));font-weight:700;color:#ff8a50}
+#mark2{right:calc(14px*var(--k));top:calc(40px*var(--k));font-size:calc(12px*var(--k));color:#ddd}
+#line{left:0;right:0;bottom:0;padding:calc(6px*var(--k)) calc(14px*var(--k));font-size:calc(12px*var(--k));line-height:1.45;color:#ddd;background:rgba(12,16,22,.74)}
+#cap{left:50%;transform:translateX(-50%);bottom:calc(74px*var(--k));padding:calc(10px*var(--k)) calc(16px*var(--k));border-radius:6px;background:rgba(140,34,0,.94);font-size:calc(20px*var(--k));font-weight:700;white-space:nowrap}
+#end{inset:0;z-index:4;background:rgba(14,17,23,.93);display:none;align-items:flex-end;justify-content:center;gap:calc(110px*var(--k));padding-bottom:calc(90px*var(--k))}
+#end div{text-align:center;font-size:calc(20px*var(--k));font-weight:600}#end i{display:block;width:calc(170px*var(--k));margin:8px auto}
+</style><div id="v" style="--k:__K__"><div class="act"></div><div class="act"></div>
+<div class="o" id="end"></div><div class="o" id="bar"></div><div class="o" id="title"></div><div class="o" id="sub"></div>
+<div class="o" id="mark">SIMULATED</div><div class="o" id="mark2">simplified physics · not a forecast · nothing is dispatched</div>
+<div class="o" id="cap"></div><div class="o" id="line">__LINE__</div></div>
+<script>window.ACTS=__ACTS__</script><script type="module">__SCENE__
+const $=s=>document.querySelector(s), hosts=[...document.querySelectorAll(".act")], views=[];
+(async()=>{ for(const [i,d] of ACTS.entries()){ const v=new FireScene(hosts[i]); v.manual=true; await v.update(d); views.push(v); }
+  let act=-1; window.draw=f=>{ hosts.forEach((h,i)=>h.style.visibility=i===f.act?"visible":"hidden");
+    $("#title").textContent=f.title; $("#sub").textContent=f.sub; $("#cap").textContent=f.caption||""; $("#cap").style.display=f.caption?"":"none";
+    const e=$("#end"), top=Math.max(1,...(f.bars||[]).map(b=>b[1])); e.style.display=f.bars?"flex":"none"; e.replaceChildren(...(f.bars||[]).map(([n,v],i)=>{ const d=document.createElement("div"), b=document.createElement("i");
+      b.style.height=v/top*__H__*.55+"px"; b.style.background=["#9a9a9a","#ff7a1a","#5a6b8c"][i]; d.append(`+${v} ha`,b,n); return d; }));
+    views[f.act].still({...f,gentle:act===f.act}); act=f.act; return true; }; window.ok=true; })().catch(e=>{window.bad=String(e.stack||e)});
+</script>"""
+
+
+def page(board, w, h):
+    """The whole video as one local web page: window.draw(frame) shows one frame."""
+    note = board["acts"][0]["note"]
+    parts = dict(W=w, H=h, K=w / 1280, LINE=html.escape(board["line"]) + "<br>" + html.escape(note),
+                 ACTS=json.dumps(board["acts"]).replace("</", "<\\/"), SCENE=scene_js())
+    out = PAGE
+    for k, v in parts.items():
+        out = out.replace(f"__{k}__", str(v))
+    return out
+
+
+async def pictures(board, folder, w, h):
+    """Yield one JPEG per frame from a headless Chrome."""
+    import choreographer
+    f = Path(folder) / "video.html"
+    f.write_text(page(board, w, h), encoding="utf-8")
+    async with choreographer.Browser(enable_gpu=True) as b:
+        tab = await b.create_tab(f.resolve().as_uri())
+
+        async def js(code):
+            r = (await tab.send_command("Runtime.evaluate", dict(expression=code, returnByValue=True)))["result"]
+            if "exceptionDetails" in r:
+                raise RuntimeError(f"the scene failed: {r['exceptionDetails']}")
+            return r["result"].get("value")
+        await tab.send_command("Emulation.setDeviceMetricsOverride", dict(width=w, height=h, deviceScaleFactor=1, mobile=False))
+        for _ in range(300):
+            if await js("window.ok||window.bad||null"):
+                break
+            await asyncio.sleep(.1)
+        if await js("window.ok") is not True:
+            raise RuntimeError(f"the scene did not start: {await js('window.bad')}")
+        for fr in board["frames"]:
+            await js(f"draw({json.dumps(fr)})")
+            shot = await tab.send_command("Page.captureScreenshot", dict(format="jpeg", quality=93))
+            yield base64.b64decode(shot["result"]["data"])
+
+
+def render(board, path, w, h):
+    """Frames -> MP4. The MP4 is written to a .part file that replaces the old video only once it is complete, so a
+    failed run never destroys a good video."""
     import imageio.v2 as imageio
-    import plotly.io as pio
     path.parent.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
-    part = path.with_name(path.stem + ".part.mp4")
-    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".frames_") as tmp:
-        files = [str(Path(tmp) / f"f{i:04d}.png") for i in range(len(shots))]
-        for i in range(0, len(shots), batch):
-            pio.write_images([s[0] for s in shots[i:i + batch]], files[i:i + batch], width=w, height=h)
-            done = min(i + batch, len(shots))
-            print(f"  rendered {done}/{len(shots)} images ({time.time() - t0:.0f} s)", flush=True)
-        missing = [f for f in files if not Path(f).exists()]
-        if missing:
-            raise RuntimeError(f"{len(missing)} frame images went missing before encoding (first: {missing[0]}); "
-                               f"the existing {path.name} is unchanged")
-        try:
-            with imageio.get_writer(part, fps=FPS, codec="libx264", quality=8, pixelformat="yuv420p",
-                                    macro_block_size=8) as v:
-                for f, (_, n) in zip(files, shots):
-                    img = imageio.imread(f)[..., :3]
-                    for _ in range(n):
-                        v.append_data(img)
-        except BaseException:
-            part.unlink(missing_ok=True)
-            raise
+    t0, total, part = time.time(), len(board["frames"]), path.with_name(path.stem + ".part.mp4")
+
+    async def film():
+        done, poster = 0, None
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".frames_", ignore_cleanup_errors=True) as tmp:
+            with imageio.get_writer(part, fps=FPS, codec="libx264", quality=None, pixelformat="yuv420p",
+                                    macro_block_size=8, output_params=["-crf", "26", "-preset", "medium"]) as v:
+                async for raw in pictures(board, tmp, w, h):
+                    img = imageio.imread(raw)[..., :3]
+                    v.append_data(img)
+                    if done == board["poster"] + (total - board["poster"]) // 40:     # a moment into the hold
+                        poster = img
+                    done += 1
+                    if done % 100 == 0 or done == total:
+                        print(f"  filmed {done}/{total} frames ({time.time() - t0:.0f} s)", flush=True)
+        if done != total:
+            raise RuntimeError(f"only {done} of {total} frames were filmed; the existing {path.name} is unchanged")
+        return poster
+    try:
+        poster = asyncio.run(film())
         os.replace(part, path)
-        pp = path.parent / ("poster_quick.png" if path.stem.endswith("_quick") else "poster.png")
-        pp.write_bytes(Path(files[poster]).read_bytes())
-    secs = sum(n for _, n in shots) / FPS
-    print(f"wrote {path} ({secs:.0f} s video, {len(shots)} images, {time.time() - t0:.0f} s) and {pp}")
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    pp = path.parent / ("poster_quick.png" if path.stem.endswith("_quick") else "poster.png")
+    imageio.imwrite(pp, poster)
+    print(f"wrote {path} ({total / FPS:.0f} s video, {total} frames, {time.time() - t0:.0f} s) and {pp}")
 
 
 def main():
@@ -229,8 +251,8 @@ def main():
     grid = current_grid()
     risk, _ = current_risk(grid)
     print(f"grid: {grid.name} · {data_line(grid)}")
-    shots, poster, case = storyboard(grid, a.case, a.seed, risk, a.quick, w, h)
-    render(shots, poster, OUT / f"{case}_wind_shift{'_quick' if a.quick else ''}.mp4", w, h)
+    board = storyboard(grid, a.case, a.seed, risk, a.quick, h)
+    render(board, OUT / f"{board['case']}_wind_shift{'_quick' if a.quick else ''}.mp4", w, h)
 
 
 if __name__ == "__main__":

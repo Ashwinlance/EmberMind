@@ -77,7 +77,7 @@ def legend_html(overlay=None, view="2D"):
                  _chip((38, 100, 96), "blue-green = suppressed"), _chip((158, 132, 100), "bare earth = firebreak"),
                  _chip(PALETTE["engine"], "E engines"), _chip("#f4f4f4", "C crews"), _chip("#8a22c4", "D drone"),
                  "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>",
-                 _chip(PALETTE["new_fire"], "★ where the new fire started"), "<span style='margin-right:12px'>drag = turn · wheel = zoom · Shift + drag = move</span>"]
+                 _chip(PALETTE["new_fire"], "★ where the new fire started"), "<span style='margin-right:12px'>drag = turn · click, then wheel = zoom · Shift + drag = move</span>"]
         if overlay:
             parts.append(_chip(tuple(int(v) for v in ramp(0.8)), f"shading = {overlay}"))
         return "<div style='font-size:12.5px;line-height:1.9;opacity:0.9'>" + "".join(parts) + "</div>"

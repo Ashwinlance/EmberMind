@@ -112,7 +112,18 @@ than "original + new forecast" (77 vs 113), so triage and pull-backs trade a lit
 with losing seeds in long_burn (5) and upslope (4); on box A: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
 The 40 runs are the four scenarios where the fire lasts; the two where it is contained in 20–40 min are ties.
 
-## Graphics (`render.py`, `render3d.py`)
+## Graphics (`realistic.py`, `render.py`, `render3d.py`)
+**Realistic view.** The simulation's frames are drawn on a Sentinel-2 photo (22 January 2026, 10 m) laid over the 30 m
+DEM, heights × 1.6. Python sends one byte per cell per step (the state, or the intensity bin while burning), the unit
+positions, the wind and the burned area; the browser only draws them. Flames stand on burning cells only and are
+taller where the cell is more intense; smoke rises from burning cells and drifts with the simulated wind direction
+and speed; burnt cells turn black, suppressed cells blue-green, firebreaks bare earth. Cell edges are softened by less
+than one cell so the ground looks natural. Between two 10-minute steps the picture blends; nothing is computed in
+between. Smoke has no effect on the simulation. Flames, smoke, trees and vehicles are illustrative and not to scale,
+and the view says so. If the photo does not belong to the simulated grid (e.g. the synthetic test terrain), the land-cover map
+is painted on the terrain instead.
+
+**2D and plain 3D views.**
 One palette drives the 2D maps, the 3D view, the legend and the video. Burning cells are coloured by intensity (4
 bins of the water still needed, dark orange → yellow); burned is near-black, suppressed turquoise (never water
 blue), firebreaks light grey. Overlays (risk, predicted arrival, radio dead zones, newly at risk) use a purple ramp
@@ -122,7 +133,7 @@ markers; the frame stride keeps the page under 3 MB. Everything is drawn from St
 tiles, no CDN, so it runs offline.
 
 ## Limitations
-- Simplified cellular model; no spotting, crowning, smoke, or fuel-moisture diurnal cycle.
+- Simplified cellular model; no spotting, crowning, smoke effects (the drawn smoke is decoration), or fuel-moisture diurnal cycle.
 - Fuel and unit parameters are assumed until real data replaces them.
 - "Protects up to X" is an upper bound: fire can route around a single firebreak cell.
 - Synthetic data proves the pipeline, not real-world skill. The real-terrain results use assumed fuel and unit
