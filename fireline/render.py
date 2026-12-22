@@ -69,8 +69,18 @@ def _chip(rgb, text, shape="square"):
             f"height:11px;background:{col};border:1px solid #555;{style};vertical-align:-1px'></span> {text}</span>")
 
 
-def legend_html(overlay=None):
-    """One HTML line: fire states (intensity), units, markers, overlay. Same colours in 2D and 3D."""
+def legend_html(overlay=None, view="2D"):
+    """One HTML line: fire states (intensity), units, markers, overlay. Same colours in 2D and 3D; the Realistic view
+    draws the same states as flames, black ground, damp blue-green ground and bare earth."""
+    if view == "Realistic":
+        parts = [_chip((255, 140, 30), "flames = burning (taller = more intense)"), _chip((25, 22, 20), "black ground = burned"),
+                 _chip((38, 100, 96), "blue-green = suppressed"), _chip((158, 132, 100), "bare earth = firebreak"),
+                 _chip(PALETTE["engine"], "E engines"), _chip("#f4f4f4", "C crews"), _chip("#8a22c4", "D drone"),
+                 "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>",
+                 _chip(PALETTE["new_fire"], "★ where the new fire started"), "<span style='margin-right:12px'>drag = turn · wheel = zoom · Shift + drag = move</span>"]
+        if overlay:
+            parts.append(_chip(tuple(int(v) for v in ramp(0.8)), f"shading = {overlay}"))
+        return "<div style='font-size:12.5px;line-height:1.9;opacity:0.9'>" + "".join(parts) + "</div>"
     glow = "".join(f"<span style='display:inline-block;width:8px;height:11px;background:rgb{tuple(c)}'></span>"
                    for c in PALETTE["burning"])
     parts = [f"<span style='white-space:nowrap;margin-right:12px'>{glow} burning (dark → bright = more intense)</span>",
@@ -110,6 +120,7 @@ def base_rgb(grid):
 
 def snapshot(world, extra=None):
     s = dict(step=world.state.step, fire=world.state.fire.copy(), burned=world.burned_ha(),
+             first=tuple(int(v) for v in world.ignition),    # where fire A started
              heat=world.state.heat.astype(np.float16),      # water still needed per burning cell = intensity
              contained=world.contained_at,                   # minutes, or None while the fire still spreads
              units=[dict(id=u.id, kind=u.kind, pos=u.pos, load=round(u.load, 1), cap=u.p["capacity"],
@@ -131,17 +142,20 @@ def snapshot(world, extra=None):
     return s
 
 
-def fire_labels(fire, ignition=None):
-    """(row, col, name) for each burning fire: B = the one grown from the second ignition, A = the first."""
+def fire_labels(fr, ignition=None):
+    """(row, col, name) for each burning fire: B = the one grown from the second ignition, A = the first,
+    A + B once they have burnt into each other."""
+    fire = fr["fire"]
     burnt = np.isin(fire, (BURNING, BURNED, SUPPRESSED))
     lab, n = cc_label(burnt, structure=np.ones((3, 3), int))
     kb = lab[tuple(ignition)] if ignition else 0
+    name_b = "A + B" if kb and lab[tuple(fr["first"])] == kb else "B (new)"
     out = []
     for k in range(1, n + 1):
         cells = np.argwhere((lab == k) & (fire == BURNING))
         if len(cells):
             r_, c_ = cells.mean(0)
-            out.append((float(r_), float(c_), "B (new)" if k == kb else "A"))
+            out.append((float(r_), float(c_), name_b if k == kb else "A"))
     return out
 
 

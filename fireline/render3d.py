@@ -128,7 +128,7 @@ def frame_traces(grid, fr, layer=None, ignition=None):
         return float(z[int(round(r)), int(round(c))])
     live = [u for u in fr["units"] if not u.get("failed")]
     down = [u for u in fr["units"] if u.get("failed")]
-    labels = fire_labels(fr["fire"], ignition)
+    labels = fire_labels(fr, ignition)
     out = [go.Mesh3d(intensity=face_values(cell_codes(grid, fr["fire"], fr.get("heat"), layer_for(layer, fr))))]
     tx, ty, tk = trail_xy(fr["units"], _xy)
     tz = [None if k is None else elev(H - 1 - y, x) + UNIT_HEIGHT[k] for x, y, k in zip(tx, ty, tk)]
