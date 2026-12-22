@@ -1,3 +1,7 @@
 # Fireline sends nothing outside the app: switch off Streamlit's own usage statistics.
 [browser]
 gatherUsageStats = false
+
+# Start straight away: without this, Streamlit's first run stops and asks for an email address.
+[server]
+showEmailPrompt = false

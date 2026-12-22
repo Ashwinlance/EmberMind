@@ -29,6 +29,7 @@ def test_3d_view_recolours_without_rebuilding_terrain():
     assert "://" not in fig.to_json()                                                # offline: no URLs
     cfg = tomllib.loads((Path(__file__).parents[1] / ".streamlit/config.toml").read_text(encoding="utf-8"))
     assert cfg["browser"]["gatherUsageStats"] is False                               # Streamlit sends nothing out
+    assert cfg["server"]["showEmailPrompt"] is False                                 # and starts without a question
 
 
 def test_3d_colours_are_per_cell_so_neighbours_never_blend():
