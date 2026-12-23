@@ -11,7 +11,7 @@ Solo hackathon project by Lance. Brief: `docs/BRIEF.md`. 12th-hour challenge: `d
 1. **Plan before building.** For any task bigger than a small fix: write the plan in a few lines, then
    wait for Lance to say "build". Do not start large changes on your own.
 2. **One task at a time, in `docs/ROADMAP.md` order.** Mark it done there when its acceptance checks pass.
-3. **Tests must stay green**: `python -m pytest -q` (96 tests today). Add tests for every new rule.
+3. **Tests must stay green**: `python -m pytest -q` (122 tests today). Add tests for every new rule.
 4. **Commit after each finished task** with a clear message. Never commit `data/`, `models/`,
    `reports/`, `keys.env`, `.cdsapirc` (already in `.gitignore`).
 5. **Never print, log or commit API keys.** Keys live only in `keys.env` (read via `fireline/keys.py`).
@@ -28,6 +28,7 @@ Solo hackathon project by Lance. Brief: `docs/BRIEF.md`. 12th-hour challenge: `d
 pip install -r requirements.txt          # also: rasterio (open-data path)
 python run_all.py            # default map (organisers' data): clean -> fit -> experiments -> reports/organisers/; --quick for fast
 python run_all.py --map nilgiris         # the second map (open data) -> reports/nilgiris/
+python run_blackout.py      # Blackout: score CAL01, write the blind predictions -> reports/organisers/ (≈90 s)
 python run_all.py --build    # only clean the data and build both maps (≈20 s)
 python -m streamlit run app.py   # UI (works offline; streamlit.exe is not on PATH on this laptop)
 python -m pytest -q          # all tests
@@ -61,6 +62,7 @@ Without either, `synthetic` stands in (`fireline/datagen.py`); the tests use it.
 | Agents | `agents.py` | `Unit.act(world)`, `travel()`, `UNIT_TYPES`, `roster_for(grid, scenario)` |
 | Brain | `strategy.py`, `model.py` | `Baseline`, `Optimised`, `Robust` (`.plan(world)`), `predict_arrival()`, `train()` |
 | Belief | `belief.py` | `FogWorld` (particle filter, active drone), `viewshed()` |
+| Blackout | `packets.py`, `blackout.py`, `blackout_score.py`, `blackout_export.py` | `packets.prepare(…, scenario, cutoff)` (the only leakage gate: `visible()`), `blackout.forecast()`, `decide()`, `score()`, `export()`; spec 10 |
 | Comms | `comms.py` | `Comms(world, relay)`, `.update()`, CAP export, after-action report |
 | Disruption | `disrupt.py` | `Disruption`, `apply(world, d)`, `fork()`, `StaleStrategy`, `run_comparison()`, `compare_wind_shift()` |
 | Loop | `world.py` | `World.tick()`, `.run(record)`, `.metrics()`, `.manifest()`, audit/pending/decide |
@@ -71,6 +73,8 @@ Without either, `synthetic` stands in (`fireline/datagen.py`); the tests use it.
 ## Conventions (easy bugs, keep them right)
 - Grid: row 0 = north, col 0 = west, cell = 100 m = 1 ha, step = 10 min. `nb(a, dr, dc)` gives `a[r+dr, c+dc]`.
 - Organisers' files: y grows to the NORTH, so `row = 63 - y_m / 100` (`organisers.cell_rc`; checked on CAL01, tested).
+- Blackout: filter packets by `available_step`, never by `event_step`. Tune only on CAL01 cutoffs 18, 30, 42; never claim
+  accuracy on BLIND01 or BLIND02.
 - Supplied units (kind `team`): speed, capacity (cells) and cooldown are theirs; one cell per step is ASSUMED.
 - **Wind: `wind_from` = direction the wind blows FROM**, clockwise from north. Fire moves to `wind_from + 180`. Tested.
 - Burned area counts BURNING + BURNED + SUPPRESSED cells.

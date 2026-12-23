@@ -20,7 +20,7 @@ Play/cameras/3D in other tabs → remaining layers.
 | Phase | What | Done |
 |---|---|---|
 | 1 | Core data as the default map, Nilgiris second; cleaning, direction check, 6 supplied units, fitted spread | ☑ 22 Dec (`organisers.py`, 17 tests) |
-| 2 | Blackout: burning and affected cells at 5 cutoffs, +3 and +6 forecasts, no leakage | needs the Blackout PDF and the export format |
+| 2 | Blackout: burning and affected cells at 5 cutoffs, +3 and +6 forecasts, no leakage | ☑ 23 Dec (`specs/10_blackout.md`, 26 tests), built without the PDF: assumptions listed there, export format provisional |
 | 3 | Rerun every report on the organisers' map; replace the numbers in the app, README, DEMO and video | give the units a realistic delay first |
 | 4 | `SUBMISSION.md`, slides, video; then file list → OK → push → fresh clone | |
 

@@ -1,4 +1,4 @@
-# Status (updated 22 Dec 2026, phase 1 of the organisers' data)
+# Status (updated 23 Dec 2026, phase 2 of the organisers' data)
 
 Study area: **box A, Pykara–Pine Forest–Kadasholai** (centre 11.455 N, 76.655 E; 237 FIRMS fire cell-days,
 95% burnable). Grid `processed_open_data`, hash `702cd385b21f8d36`. All numbers below are **SIMULATED** on
@@ -21,7 +21,14 @@ below is still the second map, Nilgiris open data; its reports moved to `reports
 that is about to be put out). Now and then the baseline loses the fire completely (over 1,200 ha in one of 4 seeds in two
 scenarios). First look only, 4 seeds. The scenarios need a realistic delay before the units leave.
 
-## Nilgiris map: built and tested (96 tests passing in all)
+## Blackout (phase 2, done without the brief)
+Scored on CAL01 only, one fire, mean of 5 seeds (`reports/organisers/blackout.md`, `specs/10_blackout.md`):
+- Held-out cutoffs 54 and 66: affected cells F1 0.94, burning cells 0.53, newly affected 0.19 at +3 and 0.40 at +6 steps.
+- Our chances beat every baseline (Brier 0.0499 against 0.0602 for "no new spread" at +3, 0.0723 against 0.1068 at +6), but as
+  a yes/no map the simple growing ring is slightly better (0.22 and 0.41).
+- BLIND01 and BLIND02: predictions exported in a provisional format, **no accuracy known or claimed**.
+
+## Nilgiris map: built and tested (122 tests passing in all)
 | Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |

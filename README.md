@@ -16,7 +16,7 @@ data the app and the tests run on a synthetic terrain.
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports/<map>/ (a few minutes; --quick ≈45 s)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 96 behaviour, constraint, data, comms, wind-shift, graphics and video tests
+python -m pytest -q        # 122 behaviour, constraint, data, comms, blackout, wind-shift, graphics and video tests
 python scripts/make_video.py    # backup demo video -> reports/video/ (≈3 min, needs kaleido + Chrome)
 python scripts/fetch_satellite.py   # once, needs internet: the photo for the Realistic view (already in data/)
 ```
