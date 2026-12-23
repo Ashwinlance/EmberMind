@@ -1,0 +1,100 @@
+{
+ "tile": 192,
+ "turns": 8,
+ "heights": [
+  8,
+  32,
+  58,
+  88
+ ],
+ "models": [
+  "island_tree_01",
+  "island_tree_02",
+  "tree_small_02",
+  "searsia_burchellii",
+  "searsia_lucida"
+ ],
+ "trees": 3,
+ "grounds": [
+  "withered_grass",
+  "leafy_grass",
+  "forest_leaves_02",
+  "dry_ground_rocks",
+  "aerial_rocks_02",
+  "burned_ground_01"
+ ],
+ "sky": "table_mountain_1_puresky",
+ "ground_mean": [
+  [
+   0.4329,
+   0.3095,
+   0.2044
+  ],
+  [
+   0.3256,
+   0.2396,
+   0.1051
+  ],
+  [
+   0.299,
+   0.1805,
+   0.0545
+  ],
+  [
+   0.3184,
+   0.185,
+   0.0824
+  ],
+  [
+   0.1746,
+   0.1222,
+   0.0499
+  ],
+  [
+   0.1567,
+   0.1156,
+   0.0814
+  ]
+ ],
+ "light": {
+  "sun_height": 12.9,
+  "sun_turn": 229.5,
+  "horizon": [
+   0.535,
+   0.643,
+   0.722
+  ],
+  "dome": [
+   0.288,
+   0.333,
+   0.426
+  ]
+ },
+ "size": {
+  "island_tree_02": {
+   "high": 3.407,
+   "wide": 2.546,
+   "half": 2.903
+  },
+  "island_tree_01": {
+   "high": 5.027,
+   "wide": 2.669,
+   "half": 3.473
+  },
+  "searsia_burchellii": {
+   "high": 3.239,
+   "wide": 2.713,
+   "half": 2.988
+  },
+  "tree_small_02": {
+   "high": 4.557,
+   "wide": 2.285,
+   "half": 3.082
+  },
+  "searsia_lucida": {
+   "high": 2.339,
+   "wide": 1.232,
+   "half": 1.611
+  }
+ }
+}

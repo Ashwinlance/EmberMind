@@ -12,6 +12,7 @@ Play/cameras/3D in other tabs → remaining layers.
 | 7 | **Graphics**: 3D terrain view, 2D polish, backup video (approved, after task 5) | `specs/07_graphics.md` | 5 h | ☑ 22 Dec (all 5 steps; `render3d.py`, `scripts/make_video.py`, 13 render + 1 video tests) |
 | 8 | **Realistic 3D view** (asked for and approved by Lance, 22 Dec, "Full realistic 3D") | `specs/08_realistic_view.md` | 1 h | ☑ 22 Dec (`realistic.py`, `scene3d/scene.js`, `fetch_satellite.py`, video re-filmed, 9 tests) |
 | 9 | **Graphics upgrade**, 3D and 2D (asked for by Lance, "Build it") | `specs/09_graphics_upgrade.md` | 2 h | ☑ 23 Dec (`paint.py`, new scene, Quality button, 11 tests; the video is re-filmed in phase 3) |
+| 10 | **Realistic look**, drone (3D) and satellite (2D) view, step 1: one trial scene (asked for by Lance, 23 Dec) | `../fireline/static/look/CREDITS.md` | 2 h | ◐ 23 Dec trial page built (`scripts/look_trial.py`, `scene3d/drone*.js`, 4 tests). **Step 2, using it in the app's tabs, waits for Lance's OK** |
 | 6 | Final pass: Wi-Fi-off UI test, docs (methodology, limitations), package, rehearse demo | `DEMO.md` | 2 h | ☑ 22 Dec (Wi-Fi-off UI test 34 of 34 on the unzipped package; clicks rehearsed by script, not yet spoken aloud) |
 | 2 | ~~Data setup tab~~: skipped (keys.env + scripts instead) | `specs/02_data_setup_automation.md` | 1 h | skipped |
 | 3 | ~~Comms tab in UI~~: skipped (reports/comms.md + comms_demo/ instead) | `specs/03_comms_ui.md` | 45 min | skipped |

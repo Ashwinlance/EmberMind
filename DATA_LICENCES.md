@@ -54,6 +54,7 @@ file built from them, are not included here and must not be shared without the o
 
 ## Software
 
+Stored in the project: photos and tree models from Poly Haven, CC0, for the realistic look (`fireline/static/look/`, list in its `CREDITS.md`).
 Stored in the project: three.js 0.159.0 (`fireline/scene3d/three.min.js`), MIT, text in `three.LICENSE.txt` beside it.
 
 Installed by `pip install -r requirements.txt`, not included here. All of them can be used with MIT code:

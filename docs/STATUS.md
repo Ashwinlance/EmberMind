@@ -7,6 +7,9 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
 **22 Dec: the organisers' data arrived and is now the default map** (phase 1 of 4, see `ROADMAP.md`). The results table
 below is still the second map, Nilgiris open data; its reports moved to `reports/nilgiris/`.
 
+**23 Dec: realistic look, trial only.** One burning moment as drone and satellite view (`python scripts/look_trial.py`). Drawing only:
+36 of 36 old runs replay exactly. The app's tabs still use the old look until Lance says OK.
+
 ## Organisers' map (phase 1, done)
 | What | Evidence |
 |---|---|
