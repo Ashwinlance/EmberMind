@@ -148,3 +148,39 @@ def test_only_the_calibration_fire_can_be_scored():
     assert set(pd.read_csv(RAW / "calibration_truth.csv")["scenario_id"]) == {"CAL01"}
     src = inspect.getsource(S)
     assert '"CAL01"' in src and "BLIND01 and BLIND02 have no truth" in src
+
+
+# ---- step 4: the export file ----
+from fireline import blackout_export as X  # noqa: E402
+
+
+def fake_table(scenario="BLIND01", cutoff=18):
+    rng, rock = np.random.default_rng(1), np.zeros((H, W), bool)
+    rock[5, 7] = True
+    chance = {k: np.where(rock, 0.0, rng.random((H, W))) for k in B.YES}
+    return X.to_table(scenario, cutoff, chance, ~rock), chance
+
+
+def test_export_rows_point_at_the_right_cells():
+    t, chance = fake_table()
+    X.check(t, ["BLIND01"], [18])
+    assert t["cell_id"].tolist() == [f"C{i:04d}" for i in range(H * W)]
+    south_west, rock = t.iloc[0], t[t["burnable"] == 0]                 # C0000 is x = 0, y = 0: the bottom left cell
+    assert south_west["p_affected_now"] == pytest.approx(chance["affected_now"][H - 1, 0], abs=1e-4)
+    assert rock["cell_id"].tolist() == [f"C{(H - 1 - 5) * W + 7:04d}"]
+
+
+def test_a_contradicting_file_is_refused():
+    t, _ = fake_table()
+    i = t.index[(t["affected_now"] == 1) & (t["burnable"] == 1)][0]
+    t.loc[i, "new_affected_6"] = 1
+    with pytest.raises(AssertionError):
+        X.check(t, ["BLIND01"], [18])
+
+
+@real
+def test_export_starts_with_the_columns_of_the_truth_file():
+    truth = pd.read_csv(RAW / "calibration_truth.csv", nrows=1)
+    assert X.COLUMNS[:len(truth.columns)] == list(truth.columns)
+    assert X.COLUMNS[len(truth.columns):] == [f"p_{a}" for a in X.ANSWERS]
+    assert "CAL01" not in X.BLIND
