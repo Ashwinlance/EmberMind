@@ -9,7 +9,8 @@ below is the second map, Nilgiris open data; its reports are in `reports/nilgiri
 
 **23 Dec: the realistic look is in every map tab** (Simulation, Command, Wind shift, Fog of war, and the new Blackout tab), with
 Lance's six fixes: put-out ground, medium shot, smoke button, equal quality side by side, loading screen, forecast glow.
-Drawing only: 36 of 36 old runs replay exactly. **Graphics are now FROZEN: only bug fixes.**
+Drawing only: 36 of 36 old runs replay exactly. Two maps full screen on the Intel chip
+(1536 × 864 at 125%, Quality Auto, mains power): 38–68 frames per second; if another program loads the chip it can fall to 13–26. **Graphics are now FROZEN: only bug fixes.**
 
 ## Organisers' map (phase 1, done)
 | What | Evidence |
