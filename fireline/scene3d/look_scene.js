@@ -52,7 +52,7 @@ class FireScene {
   }
   play(on) { if (on && this.step >= this.last - .01) this.step = 0; this.playing = on; this.$("[data-a=play]").textContent = on ? "⏸" : "▶"; }
   setQuality(q) { this.quality = q; try { localStorage.setItem("fireline-quality", q); } catch (e) { /* not remembered then */ } if (this.mine()) { this.eng.auto = q === "Auto"; this.eng.tooSlow = undefined; this.eng.setLevel(q === "Fast" ? 3 : 0); } }
-  camera(name) { this.cam = name; this.orbiting = false; if (name === "all") this.map = null; if (this.mine() && !this.flat) this.goal = this.pane().frame(name); this.aimed = this.stepNow(); this.show(); }
+  camera(name) { this.cam = name; this.orbiting = false; if (name === "all") this.map = null; if (this.mine() && !this.flat) { this.eng.panes.forEach(p => p.moment(this.step)); this.goal = this.pane().frame(name); } this.aimed = this.stepNow(); this.show(); }
   pane() { return this.eng.panes[this.eng.panes.length - 1]; } stepNow() { return Math.floor(this.step); }
   wire(on) {                                                            // the canvas belongs to the tab that is on screen
     const c = this.eng.canvas, free = () => { this.cam = null; this.goal = null; this.orbiting = false; this.show(); }; let g = null; if (!on) { ["onpointerdown", "onpointermove", "onpointerup", "onpointercancel", "onpointerleave", "oncontextmenu", "onkeydown", "onwheel"].forEach(k => { c[k] = null; }); return; }
