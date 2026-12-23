@@ -35,7 +35,8 @@ the Nilgiris map, not the organisers' terrain.
 
 1. Ask the organisers whether the video may be public.
 2. If yes: YouTube → Create → Upload video → visibility **Unlisted** → paste the link into the submission form.
-3. If no, or no answer: use the form's own file upload, or share it from Google Drive with the judges' addresses only.
+3. If no, or no answer: use the form's own file upload, or publish the Nilgiris video instead, `reports/video/long_burn_wind_shift.mp4` (open data only).
+   It shows the same features, but its wind shift at hour 12 is a tie on burned area.
 
 ## Where the numbers come from
 

@@ -21,10 +21,11 @@ Start the app a minute early (first load is slow), map "Organisers' core data", 
 | 2:30 | Fog of war tab | Where we lose: when the fire secretly spreads 1.4 times faster and the planner cannot see it, all our modes lose the fire. Learning the spread rate helps by only 3% here |
 | 2:45 | Replay a run id | Any run in the comparison can be replayed and checked |
 
-**Backup video** (if the laptop or projector fails): `reports/video/steady_wind_shift.mp4` with `poster.png`. Rebuild with
+**Backup video** (if the laptop or projector fails): `reports/video/steady_wind_shift.mp4`. Rebuild with
 `python scripts/make_video.py`. It shows the wind shift at hour 2 on the organisers' map, seed 0, original and adapted side by
 side; the end card gives the result over all 10 seeds, including the 5 the adapted plan loses. **It is made from the organisers'
-data: don't publish it without their permission.**
+data: don't publish it without their permission.** The one that may be published shows the Nilgiris map:
+`long_burn_wind_shift.mp4` (`python scripts/make_video.py --map nilgiris`), wind shift at hour 12, a tie on burned area over 10 seeds. It is in the v1.1 release.
 
 ## Numbers behind the script (organisers' map, SIMULATED)
 | claim | number | source |

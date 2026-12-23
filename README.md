@@ -8,16 +8,16 @@ Brief: `docs/BRIEF.md` · Datasets: `docs/DATASETS.md` · Demo: `docs/DEMO.md` �
 Offline wildfire simulation and containment-intelligence platform: 64 × 64 grid, 100 m cells, 10-minute steps.
 Simulation-first: one engine drives both the experiments and the interface. (`fireline` is the name of the Python package.)
 
-**To see it on the real map, download the zip from the [v1.0 release](https://github.com/Ashwinlance/EmberMind/releases/tag/v1.0)**
-(141 MB): code, data, trained model, reports and the demo video. This git repository holds the code only; without the
-data the app and the tests run on a synthetic terrain.
+**To see it on the real Nilgiris map, download the zip from the [v1.1 release](https://github.com/Ashwinlance/EmberMind/releases/tag/v1.1)**
+(152 MB): code, open data, trained model, the Nilgiris reports and a demo video. This git repository holds the code only; without
+the data the app and the tests run on a synthetic terrain. Neither contains the organisers' files.
 
 ```bash
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports/<map>/ (≈2 min; --quick ≈1 min)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
 python -m pytest -q        # 130 behaviour, constraint, data, comms, blackout, wind-shift, graphics and video tests
-python scripts/make_video.py    # backup demo video -> reports/video/ (≈3 min, needs kaleido + Chrome)
+python scripts/make_video.py    # demo video of the default map -> reports/video/ (≈3 min, needs Chrome; --map nilgiris for the other)
 python scripts/fetch_satellite.py   # once, needs internet: the photo for the Realistic view (already in data/)
 ```
 
@@ -28,7 +28,8 @@ python scripts/fetch_satellite.py   # once, needs internet: the photo for the Re
    history: on scenarios it never saw, ROC-AUC 0.832 against 0.680 for a wind-only rule (`reports/organisers/spread_model.md`).
 2. **Nilgiris open data**: `python run_all.py --map nilgiris`.
 
-The results below are for the **organisers'** map. The v1.0 release holds the Nilgiris map only.
+The results below are for the **organisers'** map. Their reports (`reports/organisers/`) are made on your own
+computer once the files are in place. The v1.1 release holds the Nilgiris map only.
 
 **Nilgiris study area:** box A, Pykara–Pine Forest–Kadasholai (centre 11.455 N, 76.655 E), picked from the FIRMS fire
 history: 237 fire cell-days, 95% burnable. `data/raw/open/` holds the DEM, WorldCover, OSM, Open-Meteo weather and
