@@ -23,7 +23,7 @@ Play/cameras/3D in other tabs → remaining layers.
 | 1 | Core data as the default map, Nilgiris second; cleaning, direction check, 6 supplied units, fitted spread | ☑ 22 Dec (`organisers.py`, 17 tests) |
 | 2 | Blackout: burning and affected cells at 5 cutoffs, +3 and +6 forecasts, no leakage | ☑ 23 Dec (`specs/10_blackout.md`, 26 tests), built without the PDF: assumptions listed there, export format provisional |
 | 3 | Rerun every report on the organisers' map; replace the numbers in the app, README, DEMO and video | ☑ 23 Dec: 60 min delay (ASSUMED), stronger reference `nearest_front`, `delay.md`, every report and document, video (`tests/test_delay.py`, 8 tests) |
-| 4 | `SUBMISSION.md`, slides, video; then file list → OK → push → fresh clone | |
+| 4 | `SUBMISSION.md`, slides, video; then file list → OK → push → fresh clone | ◐ 23 Dec: text, 8 slides and video ready, history scanned; the push waits for Lance's OK |
 
 Hard rules: tests green after every task · commit after every task.
 

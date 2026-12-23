@@ -3,7 +3,7 @@
 **Mission 01: The Fireline, Ooty Hacks**
 
 **Working with Claude Code?** Start with `CLAUDE.md`, then `docs/STATUS.md` and `docs/ROADMAP.md`.
-Brief: `docs/BRIEF.md` · Datasets: `docs/DATASETS.md` · Demo: `docs/DEMO.md` · Specs: `docs/specs/`.
+Brief: `docs/BRIEF.md` · Datasets: `docs/DATASETS.md` · Demo: `docs/DEMO.md` · Submission: `docs/SUBMISSION.md`, `docs/EmberMind_slides.pptx` · Specs: `docs/specs/`.
 
 Offline wildfire simulation and containment-intelligence platform: 64 × 64 grid, 100 m cells, 10-minute steps.
 Simulation-first: one engine drives both the experiments and the interface. (`fireline` is the name of the Python package.)

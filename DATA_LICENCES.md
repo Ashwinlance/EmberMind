@@ -48,6 +48,9 @@ NASA does not endorse this project.
 **Sentinel-2.** Contains modified Copernicus Sentinel data 2026 (scene S2B_43PFN_20260122_0_L2A, through Earth Search on
 AWS). Used for drawing only.
 
+**Pictures in `docs/EmberMind_slides.pptx`** are drawn from the Nilgiris map, so the Copernicus DEM, WorldCover, OpenStreetMap and Sentinel-2
+credits above apply to them. They contain nothing from the organisers' files; the deck does quote result numbers.
+
 None of these organisations endorses this project. Fuel moisture, fuel and unit parameters are ASSUMED (see
 `docs/methodology.md`). The organisers' datasets came without a licence: they, and every
 file built from them, are not included here and must not be shared without the organisers' permission.
