@@ -109,3 +109,42 @@ def test_sensor_reliability_never_saw_the_held_out_cutoffs(monkeypatch):
     assert seen == dict(scenario="CAL01", cutoff=48, truth=[18, 30, 42])
     assert set(tables) == set(P.SOURCES) and all(np.allclose(t.sum(1), 1) for t in tables.values())
     assert (info["hot_when_burning"] > 5 * info["hot_when_clear"]).all()
+
+
+# ---- step 3: scoring ----
+from fireline import blackout_score as S  # noqa: E402
+
+
+def test_tuned_and_held_out_cutoffs_do_not_overlap():
+    assert S.TUNED == TUNE_CUTOFFS and not set(S.TUNED) & set(S.HELD_OUT) and sorted(S.CUTOFFS) == [18, 30, 42, 54, 66]
+
+
+def test_scores_by_hand():
+    real_ = np.array([True, True, False, False])
+    r = S.rate(np.array([1.0, 0.5, 0.5, 0.0]), np.array([True, False, True, False]), real_)
+    assert r["brier"] == pytest.approx(0.125) and r["f1"] == pytest.approx(0.5) and r["iou"] == pytest.approx(1 / 3)
+    nothing = S.rate(np.zeros(4), np.zeros(4, bool), real_)
+    assert nothing["f1"] == 0 and nothing["brier"] == pytest.approx(0.5)
+
+
+def test_growing_ring_keeps_its_average_speed():
+    rr, cc = np.mgrid[:H, :W]
+    fire = np.hypot(rr - 32, cc - 32) <= 10
+    ring = S.growing_ring(fire, 20, np.ones((H, W), bool))              # radius 10 after 20 steps: half a cell per step
+    assert not (ring["new_affected_3"] & fire).any() and (ring["new_affected_3"] <= ring["new_affected_6"]).all()
+    assert np.hypot(rr - 32, cc - 32)[ring["new_affected_6"]].max() == pytest.approx(13, abs=0.6)
+
+
+def test_losing_cases_are_listed():
+    rows = [dict(cutoff=54, target="new_affected_3", method=m, brier=b, f1=f)
+            for m, b, f in ((S.OURS, .05, .2), ("growing ring", .08, .3), ("no new spread", .06, 0.), (S.REFERENCE, .01, .9))]
+    L = S.losses(pd.DataFrame(rows))
+    assert len(L) == 1 and "growing ring" in L[0] and "held out" in L[0] and "Brier" not in L[0]
+
+
+@real
+def test_only_the_calibration_fire_can_be_scored():
+    """The truth file holds CAL01 only, and the report says that the blind fires are not scored."""
+    assert set(pd.read_csv(RAW / "calibration_truth.csv")["scenario_id"]) == {"CAL01"}
+    src = inspect.getsource(S)
+    assert '"CAL01"' in src and "BLIND01 and BLIND02 have no truth" in src
