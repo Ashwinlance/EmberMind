@@ -1,11 +1,11 @@
-# Status (updated 23 Dec 2026, phase 2 of the organisers' data)
+# Status (updated 23 Dec 2026, phase 3 of the organisers' data)
 
 Study area: **box A, Pykara–Pine Forest–Kadasholai** (centre 11.455 N, 76.655 E; 237 FIRMS fire cell-days,
-95% burnable). Grid `processed_open_data`, hash `702cd385b21f8d36`. All numbers below are **SIMULATED** on
+95% burnable). Grid `processed_open_data`, hash `702cd385b21f8d36`. Numbers for this map are **SIMULATED** on
 this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are kept in `reports/synthetic/`.
 
-**22 Dec: the organisers' data arrived and is now the default map** (phase 1 of 4, see `ROADMAP.md`). The results table
-below is still the second map, Nilgiris open data; its reports moved to `reports/nilgiris/`.
+**22 Dec: the organisers' data arrived and is now the default map** (phase 1 of 4, see `ROADMAP.md`). The second table
+below is the second map, Nilgiris open data; its reports are in `reports/nilgiris/`.
 
 **23 Dec: the realistic look is in every map tab** (Simulation, Command, Wind shift, Fog of war, and the new Blackout tab), with
 Lance's six fixes: put-out ground, medium shot, smoke button, equal quality side by side, loading screen, forecast glow.
@@ -20,10 +20,16 @@ Drawing only: 36 of 36 old runs replay exactly. **Graphics are now FROZEN: only 
 | The 6 supplied units with their speed, capacity and cooldown; one cell per step is ASSUMED | 17 tests in `tests/test_organisers.py` |
 | Map selector in the app; caches, reports and risk model kept apart per map | app test; 36 old Nilgiris runs replay exactly |
 
-**Known, for phase 3:** all 6 units leave at minute 0, so on this map both planners usually stop the fire within 60–100 min at
-5–20 ha, and the optimised planner often burns a few ha MORE than the nearest-fire baseline (it cuts firebreaks for a fire
-that is about to be put out). Now and then the baseline loses the fire completely (over 1,200 ha in one of 4 seeds in two
-scenarios). First look only, 4 seeds. The scenarios need a realistic delay before the units leave.
+## Results on the organisers' map (phase 3, 23 Dec; SIMULATED, 10 seeds; all numbers in `DEMO.md`)
+Units leave 60 min after the fire starts (ASSUMED; chosen after a first look without a delay, before any run with one; 0–120 min in `reports/organisers/delay.md`).
+- 5 scenarios × 10 seeds: fires not contained 36 (baseline) / 14 (`nearest_front`, a stronger rule) / **0** (optimised) of 50; median
+  2092 / 92 / 74 ha. Optimised is worse than the baseline in 0 of 50 and worse than `nearest_front` in 6 of 50.
+- **Losing cases:** without a delay the baseline wins 23 of 50 (by at most 6 ha); at 30 min `nearest_front` wins 15 of 50. The risk map adds
+  nothing here (65 ha without it, 66 with it).
+- Wind shift at hour 2: adapted vs original 328 → 44 ha on average, but it loses 5 of 10 seeds by a little (median 30 → 34). Hour 12: tie, fire 1
+  is out in 10 of 10 seeds. "Forecast + risk" without the rest of the adaptation is better (34 ha).
+- Fog of war: every fog mode loses the fire (about 2500 ha, perfect information 233); learning helps by 3%.
+- The result hangs on the ASSUMED work rate of one cell per unit per step.
 
 ## Blackout (phase 2, done without the brief)
 Scored on CAL01 only, one fire, mean of 5 seeds (`reports/organisers/blackout.md`, `specs/10_blackout.md`):
@@ -32,7 +38,7 @@ Scored on CAL01 only, one fire, mean of 5 seeds (`reports/organisers/blackout.md
   a yes/no map the simple growing ring is slightly better (0.22 and 0.41).
 - BLIND01 and BLIND02: predictions exported in a provisional format, **no accuracy known or claimed**.
 
-## Nilgiris map: built and tested (122 tests passing in all)
+## Nilgiris map: built and tested (130 tests passing in all)
 | Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |
@@ -56,7 +62,6 @@ Scored on CAL01 only, one fire, mean of 5 seeds (`reports/organisers/blackout.md
 ## Not built
 - Data setup tab and Comms tab (tasks 2 and 3): skipped. keys.env + scripts and `reports/comms.md` +
   `reports/comms_demo/` cover them; the radio dead-zone layer shows part of the Comms tab's map.
-- The experiments on the organisers' map (phase 3).
 
 ## Final check (22 Dec, Wi-Fi off, unzipped package, clean Python environment)
 - 34 of 34 UI checks passed: every tab, Realistic, 2D and 3D, every colour layer, Play, Disrupt now, Replay. The page

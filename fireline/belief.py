@@ -174,19 +174,21 @@ class FogWorld(World):
             return
         truth = self.state
         w = self.weather_now
-        # plan on the most likely particle (planner never sees the truth)
-        best = self.particles[int(np.argmax(self.logw))]
-        self.state = best.copy()
-        self.strategy.plan(self)
-        self.state = truth
-        actions = []
-        for u in self.units:
-            actions += u.act(self)
+        actions, waiting = [], self.waiting
+        if not waiting:           # plan on the most likely particle (planner never sees the truth)
+            best = self.particles[int(np.argmax(self.logw))]
+            self.state = best.copy()
+            self.strategy.plan(self)
+            self.state = truth
+            for u in self.units:
+                actions += u.act(self)
         self.engine.step(self.state, w, actions)
         for u in self.units:
             u.retreat_if_needed(self)
         # drone: flies at most DRONE_CELLS per step, both to its target and back to base
-        if self.drone.free and self.drone_home:
+        if waiting:
+            self.drone_reason = "D1 at base: units and drone have not been called out yet"
+        elif self.drone.free and self.drone_home:
             self.drone.pos, dc = fly(self.drone.pos, tuple(self.grid.base))
             self.drone.log["dist_m"] += dc * CELL_M
             self.drone_reason = "D1 flying back to base to recharge"
@@ -241,21 +243,27 @@ class FogWorld(World):
             self.comms.update()
 
 
-def compare_fog(grid, scenario="steady", seeds=3, steps=48, out="reports/fog_of_war.md"):
+FOG_MODES = ("perfect", "fog_static", "fog_patrol", "fog_active")
+
+
+def _fog_row(grid, scenario, mode, seed, steps):
     import pandas as pd
-    rows = []
-    for s in range(seeds):
-        for mode in ("perfect", "fog_static", "fog_patrol", "fog_active"):
-            w = FogWorld(grid, scenario, mode, seed=s, steps=steps).run()
-            h = pd.DataFrame(w.history)
-            last = h.iloc[-1]
-            e1 = h[h.step == 6].iloc[0] if (h.step == 6).any() else last
-            rows.append(dict(mode=mode, seed=s, burned_ha=w.burned_ha(),
-                             ros_err_1h=abs(e1["ros_mult"] - w.hidden["ros_mult"]),
-                             wind_err_1h=abs(e1["wind_bias"] - w.hidden["wind_bias"]),
-                             ros_mult_err=abs(last["ros_mult"] - w.hidden["ros_mult"]),
-                             wind_bias_err=abs(last["wind_bias"] - w.hidden["wind_bias"]),
-                             mean_nowcast_iou=h["iou"].mean()))
+    w = FogWorld(grid, scenario, mode, seed=seed, steps=steps).run()
+    h = pd.DataFrame(w.history)
+    last = h.iloc[-1]
+    e1 = h[h.step == 6].iloc[0] if (h.step == 6).any() else last
+    return dict(mode=mode, seed=seed, burned_ha=w.burned_ha(),
+                ros_err_1h=abs(e1["ros_mult"] - w.hidden["ros_mult"]),
+                wind_err_1h=abs(e1["wind_bias"] - w.hidden["wind_bias"]),
+                ros_mult_err=abs(last["ros_mult"] - w.hidden["ros_mult"]),
+                wind_bias_err=abs(last["wind_bias"] - w.hidden["wind_bias"]),
+                mean_nowcast_iou=h["iou"].mean())
+
+
+def compare_fog(grid, scenario="steady", seeds=3, steps=48, out="reports/fog_of_war.md", workers=1):
+    import pandas as pd
+    from .evaluate import run_many
+    rows = run_many(_fog_row, [(grid, scenario, m, s, steps) for s in range(seeds) for m in FOG_MODES], workers)
     df = pd.DataFrame(rows)
     t = df.groupby("mode")[["burned_ha", "ros_err_1h", "wind_err_1h", "ros_mult_err", "wind_bias_err",
                             "mean_nowcast_iou"]].mean() \

@@ -35,7 +35,7 @@ from .agents import travel
 from .grid import rule_risk_index
 from .render import snapshot
 from .sim import BURNED, BURNING, SUPPRESSED, UNBURNED
-from .strategy import Baseline, Optimised, predict_arrival
+from .strategy import STRATEGIES, Optimised, predict_arrival
 from .world import World
 
 HORIZON = 180.0      # minutes: "at risk" = predicted fire arrival within 3 h
@@ -300,7 +300,7 @@ ABLATION = {"original + new forecast": dict(fresh_weather=True),
 
 
 def run_comparison(grid, scenario="steady", seed=0, d: Disruption | None = None, steps=144, risk=None,
-                   record=False, variants=None) -> dict:
+                   record=False, variants=None, refs=("baseline",)) -> dict:
     """Run to d.at_step with the optimised planner, then fork into original / adapted / baseline (and any
     ablation `variants`) under identical disruption conditions. Returns metrics per fork (+ frames)."""
     d = d or Disruption()
@@ -316,7 +316,7 @@ def run_comparison(grid, scenario="steady", seed=0, d: Disruption | None = None,
     logs0 = {k: _log_sum(w.units, k) for k in ("water_l", "cells", "dist_m", "active", "retreats")}
     runs = {}
     variants = variants or {}
-    for name in ("original", "adapted", "baseline", *variants):
+    for name in ("original", "adapted", *refs, *variants):
         f = fork(w)
         ev = apply(f, d, adapt=(name == "adapted"), plan=plan)
         if name == "original" or name in variants:
@@ -326,8 +326,8 @@ def run_comparison(grid, scenario="steady", seed=0, d: Disruption | None = None,
                               **variants.get(name, {}))
             s.replans, s.last_weather = w.strategy.replans, dict(pre["weather"])
             f.strategy = s
-        elif name == "baseline":
-            f.strategy = Baseline()
+        elif name in refs:
+            f.strategy = STRATEGIES[name]()
         f.strategy.name = name
         tr, frames = _run_after(f, plan["ignition"], record)
         hr = f.risk >= np.quantile(f.risk[grid.burnable], 0.8)
@@ -358,20 +358,22 @@ def run_comparison(grid, scenario="steady", seed=0, d: Disruption | None = None,
 CASES = (("steady", 12), ("long_burn", 72))     # hour 2 while fire 1 burns; hour 12 on the long-burning fire
 
 
-def compare_wind_shift(grid, seeds=5, cases=CASES, risk=None, out_dir="reports", steps=144, ablation=True):
+def _seed_rows(grid, sc, at, s, steps, risk, ablation):
+    """All strategies of one seed of one case, one row each."""
+    res = run_comparison(grid, sc, s, Disruption(at_step=at), steps=steps, risk=risk, variants=ABLATION if ablation else None,
+                         refs=("baseline", "nearest_front") if grid.units else ("baseline",))
+    return [dict(case=f"{sc} @ hour {at / 6:g}", scenario=sc, at_step=at, seed=s, fire1_active=res["fire1_active"],
+                 failed_unit=res["plan"]["fail_unit"], ignition=str(res["plan"]["ignition"]), **r["metrics"])
+            for r in [*res["runs"].values()]]
+
+
+def compare_wind_shift(grid, seeds=5, cases=CASES, risk=None, out_dir="reports", steps=144, ablation=True, workers=1):
     """Seeds x cases, original vs adapted vs baseline (+ ablation variants) after the same disruption
     -> reports/wind_shift.md and reports/wind_shift.csv"""
     import pandas as pd
-    rows = []
-    for sc, at in cases:
-        for s in range(seeds):
-            res = run_comparison(grid, sc, s, Disruption(at_step=at), steps=steps, risk=risk,
-                                 variants=ABLATION if ablation else None)
-            for name, r in res["runs"].items():
-                rows.append(dict(case=f"{sc} @ hour {at / 6:g}", scenario=sc, at_step=at, seed=s,
-                                 fire1_active=res["fire1_active"], failed_unit=res["plan"]["fail_unit"],
-                                 ignition=str(res["plan"]["ignition"]), **r["metrics"]))
-    df = pd.DataFrame(rows)
+    from .evaluate import run_many
+    jobs = [(grid, sc, at, s, steps, risk, ablation) for sc, at in cases for s in range(seeds)]
+    df = pd.DataFrame([row for rows in run_many(_seed_rows, jobs, workers) for row in rows])
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "wind_shift.csv", index=False)
@@ -396,10 +398,10 @@ def long_burn_setup(grid, n_active, n):
     if grid.units:
         force = f"the {len(grid.units)} supplied units"
     km = 0.1 * float(np.hypot(r - grid.base[0], c - grid.base[1]))
-    return (f"Setup: `long_burn` is a remote fire at row {r}, col {c} ({grid.veg_names[int(grid.veg[r, c])].lower()}, "
+    return (f"Setup: `long_burn` is {'the supplied start' if grid.units else 'a remote fire'} at row {r}, col {c} ({grid.veg_names[int(grid.veg[r, c])].lower()}, "
             f"{km:.1f} km from the base), wind {sc['wind_speed']:g} m/s from {sc['wind_from']:g}°, {force}, "
-            "chosen so fire 1 is still burning at hour 12 "
-            f"(here {n_active}/{n} seeds). At the disruption the run is copied, so original and adapted face "
+            + ("the same fire as `steady`, left to run to hour 12 " if grid.units else "chosen so fire 1 is still burning at hour 12 ")
+            + f"(still burning in {n_active}/{n} seeds). At the disruption the run is copied, so original and adapted face "
             "identical conditions: same fire, weather, failed unit, second fire and random numbers.")
 
 
@@ -411,7 +413,7 @@ def wind_shift_markdown(df, grid, seeds):
          "disruption conditions (same weather, failed unit, second ignition, RNG state). No restart: the "
          "simulation state, burned area and consumption so far are kept.", "",
          f"**Disruption:** wind reverses (+180°) and speeds up ×{d.speed_factor} (max {MAX_WIND:g} m/s); the "
-         "engine on the most valuable task fails; a second fire starts at the highest-risk cell at least "
+         f"{'unit' if grid.units else 'engine'} on the most valuable task fails; a second fire starts at the highest-risk cell at least "
          f"{d.min_distance} cells from fire 1.", "",
          "**Strategies after the disruption:**",
          "- **adapted**: new forecast, re-assessed risk map, multi-fire triage, proactive pull-backs, immediate re-plan.",
@@ -419,7 +421,9 @@ def wind_shift_markdown(df, grid, seeds):
          "from before the disruption, learns of the failed unit at the next 30-min SITREP, no multi-fire triage. "
          "Both re-plan every 10 min, so the gain comes from the forecast, risk, triage and failure handling, "
          "not from re-planning more often.",
-         "- **baseline**: nearest-fire dispatch (reference).", ""]
+         "- **baseline**: nearest-fire dispatch (reference).",
+         *(["- **nearest_front**: nearest cell the fire can still spread from, one unit per cell (stronger simple reference)."]
+           if "nearest_front" in set(df.strategy) else []), ""]
     for case, g in df.groupby("case", sort=False):
         ad = g[g.strategy == "adapted"]
         L += [f"## {case}", ""]
@@ -431,9 +435,9 @@ def wind_shift_markdown(df, grid, seeds):
               f"Adapted re-plan: {ad['replan_ms'].mean():.0f} ms mean, {ad['replan_ms'].max():.0f} ms max. "
               f"Manual actions after the disruption: {int(g['manual_actions'].sum())}.", "",
               "| strategy | additional burned ha | contained after (min) | first unit at fire B (min) | "
-              "fronts covered % | water L | travel km | unit-hours | forced retreats | unit-min in danger |",
+              f"fronts covered % | {'cells treated' if grid.units else 'water L'} | travel km | unit-hours | forced retreats | unit-min in danger |",
               "|---|---|---|---|---|---|---|---|---|---|"]
-        for name in ("original", "adapted", "baseline"):
+        for name in ("original", "adapted", "baseline", "nearest_front"):
             h = g[g.strategy == name]
             if h.empty:
                 continue
@@ -445,18 +449,18 @@ def wind_shift_markdown(df, grid, seeds):
                 s = fmt.format(v.mean()) + (" ± " + fmt.format(v.std()) if len(v) > 1 else "")
                 return s + (f" ({len(v)}/{len(h)} seeds)" if len(v) < len(h) else "")
             L.append(f"| {name} | {ms('additional_burned_ha')} | {ms('contained_after_min')} | "
-                     f"{ms('first_unit_at_fire_b_min')} | {ms('front_cover_pct')} | {ms('water_l_after')} | "
+                     f"{ms('first_unit_at_fire_b_min')} | {ms('front_cover_pct')} | {ms('cells_after' if grid.units else 'water_l_after')} | "
                      f"{ms('travel_km_after', '{:.1f}')} | {ms('unit_h_after', '{:.1f}')} | "
                      f"{ms('forced_retreats', '{:.1f}')} | {ms('danger_unit_min')} |")
-        L += ["", "| comparison (paired by seed) | additional burned ha | change | win rate | losing seeds |",
-              "|---|---|---|---|---|"]
-        for a, b in (("adapted", "original"), ("adapted", "baseline")):
+        L += ["", "| comparison (paired by seed) | additional burned ha, mean | change | median | win rate | losing seeds |",
+              "|---|---|---|---|---|---|"]
+        for a, b in (("adapted", "original"), ("adapted", "baseline"), ("adapted", "nearest_front")):
             x, y, diff = _paired(g, a, b)
             if x.empty or y.empty:
                 continue
             pct = 100 * diff.mean() / max(y.mean(), 1e-9)
             losses = [f"{s} ({x[s]:.0f} vs {y[s]:.0f})" for s in diff[diff > 0].index]
-            L.append(f"| {a} vs {b} | {y.mean():.0f} → {x.mean():.0f} | {pct:+.0f}% | "
+            L.append(f"| {a} vs {b} | {y.mean():.0f} → {x.mean():.0f} | {pct:+.0f}% | {y.median():.0f} → {x.median():.0f} | "
                      f"{(diff < 0).mean() * 100:.0f}% (ties {(diff == 0).mean() * 100:.0f}%) | "
                      f"{', '.join(losses) if losses else 'none'} |")
         L.append("")

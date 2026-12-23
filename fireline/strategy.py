@@ -204,6 +204,32 @@ class Baseline:
         return n
 
 
+class NearestFront:
+    """A stronger simple reference: every step, each free unit goes to the nearest cell from which the fire can still
+    spread, and never two units to the same cell. Coordination, but no forecast, no risk map and no firebreaks."""
+    name = "nearest_front"
+
+    def plan(self, world):
+        st, taken = world.state, set()
+        front = [tuple(int(v) for v in b) for b in np.argwhere(world.engine.active_front(st))]
+        pairs = []
+        for u in world.units:
+            if u.kind == "drone" or not u.free or (u.task and u.task["type"] == "refill"):
+                continue
+            if u.kind == "engine" and u.load < u.p["rate"]:
+                u.task, u.path = dict(type="refill", reason="water low"), []
+                continue
+            pairs += [((r - u.pos[0]) ** 2 + (c - u.pos[1]) ** 2, u.id, (r, c), u) for r, c in front if st.heat[r, c] <= u.p["attack_limit"]]
+        done = set()
+        for _, uid, cell, u in sorted(pairs, key=lambda p: p[:3]):        # closest pairs first
+            if uid in done or cell in taken:
+                continue
+            done.add(uid); taken.add(cell)
+            if not (u.task and u.task["type"] == "attack" and (u.task["r"], u.task["c"]) == cell):
+                u.task, u.path = dict(type="attack", r=cell[0], c=cell[1], reason="nearest cell of the front nobody else has"), []
+        return len(done)
+
+
 class Optimised:
     name = "optimised"
 
@@ -346,6 +372,7 @@ class Optimised:
 STRATEGIES = {
     "no_intervention": NoIntervention,
     "baseline": Baseline,
+    "nearest_front": NearestFront,
     "optimised": Optimised,
     "opt_no_risk": lambda: Optimised(use_risk=False),
     "opt_no_lookahead": lambda: Optimised(use_lookahead=False, use_breaks=False),

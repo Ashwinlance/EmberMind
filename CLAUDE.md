@@ -11,7 +11,7 @@ Solo hackathon project by Lance. Brief: `docs/BRIEF.md`. 12th-hour challenge: `d
 1. **Plan before building.** For any task bigger than a small fix: write the plan in a few lines, then
    wait for Lance to say "build". Do not start large changes on your own.
 2. **One task at a time, in `docs/ROADMAP.md` order.** Mark it done there when its acceptance checks pass.
-3. **Tests must stay green**: `python -m pytest -q` (122 tests today). Add tests for every new rule.
+3. **Tests must stay green**: `python -m pytest -q` (130 tests today). Add tests for every new rule.
 4. **Commit after each finished task** with a clear message. Never commit `data/`, `models/`,
    `reports/`, `keys.env`, `.cdsapirc` (already in `.gitignore`).
 5. **Never print, log or commit API keys.** Keys live only in `keys.env` (read via `fireline/keys.py`).
@@ -68,7 +68,7 @@ Without either, `synthetic` stands in (`fireline/datagen.py`); the tests use it.
 | Comms | `comms.py` | `Comms(world, relay)`, `.update()`, CAP export, after-action report |
 | Disruption | `disrupt.py` | `Disruption`, `apply(world, d)`, `fork()`, `StaleStrategy`, `run_comparison()`, `compare_wind_shift()` |
 | Loop | `world.py` | `World.tick()`, `.run(record)`, `.metrics()`, `.manifest()`, audit/pending/decide |
-| Lab | `evaluate.py` | `compare()`, `ablation()`, `replay()`, `run_one()` |
+| Lab | `evaluate.py` | `compare()`, `delay_sweep()`, `ablation()`, `replay()`, `run_one()` |
 | Window | `app.py`, `render.py`, `realistic.py` + `scene3d/` (`drone.js` draws, `drone_shaders.js` colours, `look_scene.js` buttons and tabs), `blackout_view.py`, `render3d.py` | Streamlit tabs: Simulation, Command (⚡ Disrupt now), Wind shift, Fog of war, Blackout, Results, Model, Data, Replay; views Realistic 3D / Realistic 2D (`scene_data()` → three.js) / 3D cells / 2D cells, colour layers, `PALETTE`, `animate_3d()` |
 | Video | `scripts/make_video.py` | `storyboard()` → `page()` (same look_scene.js) → `render()` (Chrome frames → imageio MP4) |
 
@@ -78,6 +78,8 @@ Without either, `synthetic` stands in (`fireline/datagen.py`); the tests use it.
 - Blackout: filter packets by `available_step`, never by `event_step`. Tune only on CAL01 cutoffs 18, 30, 42; never claim
   accuracy on BLIND01 or BLIND02.
 - Supplied units (kind `team`): speed, capacity (cells) and cooldown are theirs; one cell per step is ASSUMED.
+- Units wait until `dispatch_step` (organisers' scenarios: 6 steps = 60 min, ASSUMED, fixed before any run with a delay). Don't tune it; `delay.md` shows 0–120.
+- Always report the stronger rule `nearest_front` next to the naive baseline, and medians next to means (a few lost fires dominate).
 - **Wind: `wind_from` = direction the wind blows FROM**, clockwise from north. Fire moves to `wind_from + 180`. Tested.
 - Burned area counts BURNING + BURNED + SUPPRESSED cells.
 - Units never enter burning cells; one unit per target; cooldown units get no task; crews have shift capacity.

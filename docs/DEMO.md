@@ -2,75 +2,72 @@
 
 Mission 01: The Fireline, Ooty Hacks
 
-All numbers are **SIMULATED** on box A (Pykara–Pine Forest–Kadasholai, real terrain, land cover, roads, weather
-and fire history; fuel and unit parameters assumed), 10 seeds per case, from `reports/` (grid hash
-`702cd385b21f8d36`). Only claims those reports support are in this script.
+All numbers are **SIMULATED** on the **organisers' data** (their terrain, weather, 6 units, and a spread rule fitted on their
+history; grid hash `2dffc722ad4ea02e`), 10 seeds per case, from `reports/organisers/`. ASSUMED: units leave 60 minutes after the
+fire starts, and one unit treats one cell per 10 minutes. Only claims those reports support are in this script.
 
-Pitch line: *"EmberMind learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews
-out of danger, tested on real Nilgiris terrain."*
+Pitch line: *"EmberMind tracks a fire from late, noisy signals, gets ahead of it before it runs away, and adapts when the wind turns."*
 
-Order: the baseline result, Disrupt now, learning under fog, the wind-shift result, crew safety, the fire model.
-Speech is about 2:10 at 150 words a minute (pitch line included), which leaves about 50 s for clicks and loading.
+Start the app a minute early (first load is slow), map "Organisers' core data", scenario `supplied_day`, seed 0.
 
 | Time | Show | Say |
 |---|---|---|
-| 0:00 | Data tab (REAL/ASSUMED table) | *Pitch line, then:* Box A above Pykara: real terrain, land cover, roads, weather and 237 satellite fire cell-days. Fuel and unit parameters are assumed, and labelled so. Everything you see is a simulation |
-| 0:25 | Simulation tab: baseline vs optimised side by side on the satellite photo; it plays by itself (Medium = fire and units, Unit = close-up) | Same fire, same seed, same units. The optimised planner looks 3 h ahead and assigns units with the Hungarian method; every decision has a reason. Here: 148 ha vs 371 ha |
-| 0:45 | Results tab: comparison table and box plot | Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%). Those are the four scenarios where the fire lasts; the other two are ties. Without the look-ahead the planner is worse than the baseline, so the look-ahead does the work |
-| 1:10 | Command tab: ⚡ Disrupt now | Wind reverses and strengthens, an engine fails, a second fire starts. No restart: same run, nothing reset, no new units. Re-planned at once (the banner shows the ms). Purple = predicted fire path |
-| 1:30 | Fog of war tab: truth vs belief, "Learning the hidden spread rate" | Under fog the planner can't see the whole fire or its true spread rate. Learning that rate burns 14% less than not learning: 4 seeds, better in all 4 |
-| 1:45 | Wind shift tab, steady @ hour 2: original vs adapted | Identical conditions for both copies. Adapted burns 10% less, wins 8 of 10 seeds and reaches fire B 27 min sooner. It loses seeds 1 and 2, and we show them |
-| 2:00 | Results tab: wind-shift bars, long_burn @ hour 12 | At hour 12 burned area is a tie. The benefit is crew safety: a third fewer unit-minutes in danger than "original + new forecast" (77 vs 113). That variant burns 6% less, and we show it |
-| 2:20 | Model tab | This is a relative fire-risk ranking, not an accurate probability, trained on real satellite fire detections. On the unseen 2026 season, 36 fire cell-days, our trees win on ROC-AUC, 0.87; plain logistic regression wins on PR-AUC and Brier |
+| 0:00 | Data tab (what is supplied, fitted, assumed) | *Pitch line, then:* This is your data: terrain, weather, six units. We fitted the spread rule on your 12,000 history rows and tested it on scenarios it never saw: ROC-AUC 0.83, against 0.68 for wind alone. Everything you see is a simulation |
+| 0:25 | Simulation tab: baseline vs optimised, press Medium; it plays by itself | Same fire, same units, same luck. For the first hour nobody knows about the fire. Then six units race it. The nearest-fire baseline falls just behind and never catches up: 2511 hectares. Our planner gets just ahead: 41 |
+| 0:50 | Results tab: comparison tables | The baseline is naive, so we also built a stronger one: nearest spreading cell, one unit per cell. In 50 runs it loses control of 14 fires, the baseline of 36, ours of none. In the runs where it copes it is nearly as good, and in 6 of 50 it beats us. If units could leave at minute zero, the baseline would beat us in 23 of 50, by a few hectares |
+| 1:15 | Wind shift tab, steady @ hour 2: original vs adapted | The wind reverses and strengthens, a unit fails, a second fire starts. No restart, no new units. On average 44 more hectares burn with the adapted plan, 328 with the original. In 5 of 10 seeds the original is slightly better; adapting pays because it stops the fires that run away |
+| 1:40 | Command tab: ⚡ Disrupt now | The same event live: re-planned in about 25 milliseconds, and every order has a reason |
+| 1:55 | Blackout tab, CAL01, cutoff 54, "Show real fire" | Contact is lost and only late, noisy packets arrive. We estimate where the fire is: F1 0.94 for the affected area at cutoffs we never tuned on. Pink and blue are the forecast for 30 and 60 minutes. New cells are much harder: 0.19 and 0.40, and a simple growing ring scores slightly higher there. For the blind scenarios we claim no accuracy |
+| 2:30 | Fog of war tab | Where we lose: when the fire secretly spreads 1.4 times faster and the planner cannot see it, all our modes lose the fire. Learning the spread rate helps by only 3% here |
 | 2:45 | Replay a run id | Any run in the comparison can be replayed and checked |
 
-**Backup video** (if the laptop or projector fails): `reports/video/long_burn_wind_shift.mp4`, 39 s, 1280 × 720,
-with `reports/video/poster.png`. Rebuild with `python scripts/make_video.py` (≈3 min). It is the long_burn run
-on box A, seed 0, in the Realistic view: fly-out from fire A, hours 0–12, the disruption, the original and the
-adapted strategy side by side, and an end card. The card shows seed 0 (adapted 32 ha better) and says that over 10 seeds it is a tie, 6 better and 4 worse.
-Every frame says SIMULATED and lists what is REAL and what is ASSUMED.
+**Backup video** (if the laptop or projector fails): `reports/video/steady_wind_shift.mp4` with `poster.png`. Rebuild with
+`python scripts/make_video.py`. It shows the wind shift at hour 2 on the organisers' map, seed 0, original and adapted side by
+side; the end card gives the result over all 10 seeds, including the 5 the adapted plan loses. **It is made from the organisers'
+data: don't publish it without their permission.**
 
-## Numbers behind the script (box A, SIMULATED, 10 seeds)
+## Numbers behind the script (organisers' map, SIMULATED)
 | claim | number | source |
 |---|---|---|
-| optimised vs baseline | steady 373 → 160 ha (−57%), wind_shift 206 → 125 (−39%), long_burn 608 → 444 (−27%), strong 629 → 522 (−17%); 10 wins / 0 ties / 0 losses each; single runs −4% to −75%. real_day 1 → 1, upslope 2 → 2: 10 ties each | `reports/comparison.md` |
-| look-ahead matters, risk weighting barely | no look-ahead 556 ha vs baseline 283, optimised 141; without risk 143 (5 seeds × steady, wind_shift) | `reports/ablation.md` |
-| hour 2 (steady) | adapted vs original −10%, 8/10 (loses 1, 2); fire B reached 97 vs 124 min; water −10%; danger 173 vs 198 unit-min; vs baseline −28%, 10/10 | `reports/wind_shift.md` |
-| hour 12 (long_burn) | adapted vs original −0%, 6/10 (loses 1, 4, 8, 9); vs baseline −3%, 8/10 (loses 2, 3); forecast-only 1187 ha with 113 danger unit-min vs adapted 1268 ha with 77 | `reports/wind_shift.md` |
-| re-plan time at the disruption | 43–65 ms mean (max 75 ms) | `reports/wind_shift.md` |
-| fog of war (steady, 4 seeds, 8 h) | no learning 799.5 ha; learning with patrol drone 676.5 (−15%, 4/4 seeds), active drone 684.3 (−14%, 4/4); perfect information 551. Active vs patrol 2–2. Spread error after 1 h: 0.4 → 0.02 / 0.08 | `reports/fog_of_war.md`; per-seed rerun 22 Dec |
-| relative fire-risk ranking, 2026 test season | ROC-AUC: **trees 0.870 win**, logistic 0.856, rule index 0.634, prevalence 0.500. PR-AUC: **logistic 0.00065 wins**, trees 0.00053, rule index 0.00008, prevalence 0.00006. Brier (lower is better): **logistic 6.2126e-05 wins**, prevalence 6.2133e-05, trees 6.2234e-05. 36 fire cell-days in 579,387 | `reports/model_metrics.md` |
+| optimised vs baseline, 5 scenarios × 10 seeds | mean 1827 → 69 ha, median 2092 → 74; not contained within 12 h: 36 / 0 of 50; optimised worse in 0 of 50 (5 ties) | `comparison.md` |
+| optimised vs `nearest_front` | mean 588 → 69 ha, median 92 → 74; not contained 14 / 0 of 50; **optimised worse in 6 of 50**, by at most 11 ha | `comparison.md` |
+| other delays | 0 min: **optimised worse than the baseline in 23 of 50** (by at most 6 ha), better than `nearest_front` or equal in all 50. 30 min: worse than `nearest_front` in 15 of 50. 120 min: 250 ha, still 0 of 50 lost | `delay.md` |
+| what matters in the planner | without look-ahead and firebreaks 74 ha, without risk 65, full 66: on this map choosing the right cells does most of the work, and the risk map adds nothing | `ablation.md` |
+| wind shift, hour 2 | adapted vs original 328 → 44 ha (median 30 → 34); wins 4, ties 1, **loses 5 of 10** (seeds 2, 3, 4, 6, 8, by at most 36 ha); fire B reached after 21 vs 32 min; 27 vs 97 unit-minutes in danger | `wind_shift.md` |
+| which part of the adaptation | the new forecast alone gives 50 ha, forecast + risk 34 (better than the full adaptation's 44) | `wind_shift.md` |
+| wind shift, hour 12 | a tie, 3 vs 3 ha: fire 1 is already out in 10 of 10 seeds, only the new fire burns | `wind_shift.md` |
+| fog of war (steady, 8 h) | no learning 2571 ha, patrol drone 2492, active drone 2483 (−3%); perfect information 233. The spread error falls 0.40 → 0.23 in the first hour, then drifts back to 0.47–0.51 | `fog_of_war.md` |
+| radio (4 seeds) | 65% of the map has line of sight; the relay drone cuts mean message delay 5.3 → 2.4 min; burned area is the same | `comms.md` |
+| Blackout (CAL01 only, held-out cutoffs 54 and 66) | affected F1 0.94, burning 0.53, new +3 0.19, new +6 0.40; growing ring 0.22 / 0.41; our Brier is best (0.0499 / 0.0723) | `blackout.md` |
 
 ## Likely questions
-- **Is the simulation realistic?** Physics terms (Rothermel moisture damping, exponential wind and slope),
-  9 behaviour tests; real terrain, land cover and weather; fuel and unit coefficients assumed and documented.
-  Not validated against real fire perimeters.
+- **Isn't −96% too good to be true?** It is mostly the baseline falling over. After an hour the fire grows about as fast as six
+  units can treat cells, so a small lead decides between about 70 and 2000 ha. That is why we show medians, the number of fires
+  that got away, and a stronger rule. Against that rule the typical (median) fire is 74 vs 92 ha.
+- **Why 60 minutes?** ASSUMED. We had seen that without a delay the baseline often wins, because every plan puts the fire out at once; we then fixed 60 minutes from published figures, before any run with a delay. The Forest Survey of India says it needs 60–90 minutes just to turn
+  a satellite pass into an alert. `delay.md` shows 0 to 120 minutes.
+- **What decides the result most?** The assumption that one unit treats one cell per 10 minutes. The files don't say. If units
+  worked slower, more fires would get away under every plan; we have not measured how many.
+- **Is the simulation realistic?** The spread rule reproduces your history (calibrated on scenarios it never saw), but the history
+  itself is supplied, and unit behaviour is assumed. Not validated against real fires.
 - **Is that real footage?** No. The ground is a real satellite photo (Sentinel-2, 22 January 2026) on real heights,
   drawn 1.6 times taller. Where it burns, the wind, the units and the numbers come from the simulation, on 100 m
   cells. Flames, smoke, trees and vehicles are drawn on top and are not to scale. The organisers' map has no photo: its ground is drawn
   from their land cover. The button "Exact cells" shows the squares the simulation computes.
 - **Why Hungarian?** Optimal one-to-one unit-task matching, milliseconds per re-plan.
-- **Why does the adaptation not win at hour 12?** It doesn't: it's a tie on burned area. Two large fires against
-  2 engines and 1 crew, so no plan changes much (even vs the baseline only −3%). What the full adaptation buys
-  is a third fewer unit-minutes in danger than "original + new forecast" (77 vs 113), for 7% more burned area.
+- **Does it learn the fire?** It tracks the fire's pace from packets in the Blackout task, where it works on CAL01. In the fog test on
+  this map it does not learn the hidden spread rate well enough to save the fire. On our second map it did: −14% (4 seeds).
+- **What if the model is wrong?** The planner re-plans every 10 min on the fire it sees. The Command tab's robust planner checks
+  firebreaks against 12 futures and holds low-confidence ones for the commander; its benefit is not measured on this map.
+- **Second map?** Nilgiris open data for box A above Pykara (choose it in the sidebar): real terrain, land cover, roads and weather, our own
+  units and physics, no delay. Burned less than the baseline in all 40 runs: 17-57% less on average, depending on the scenario
+  (single runs 4-75%); the other two scenarios are ties. Wind shift: −10% at hour 2 (8 of 10 seeds), a tie at hour 12.
 - **How good is the fire model?** It gives a relative fire-risk ranking, not an accurate probability. On a season
   it never saw, the trees rank cells at ROC-AUC 0.87 (logistic regression 0.86, rule index 0.63). Logistic
   regression, a baseline, wins on PR-AUC (0.00065 vs 0.00053) and Brier, and the trees' Brier is slightly worse
   than always predicting the base rate. Fires are rare (36 test fire cell-days) and a FIRMS pixel covers about
   4 × 4 cells, so precision is tiny for every model. The ranking is coarse:
   on the dry-day map 82% of cells share the top value. Most fire cell-days are from 2024–2026.
-- **What if the model is wrong?** The planner re-plans every 10 min on the fire it sees. The Command tab's
-  robust planner checks firebreaks against 12 futures and holds low-confidence ones for the commander; we have
-  not measured its benefit on box A, so we make no claim for it.
-- **Fog of war?** The planner sees only towers, units and the drone, and does not know the true spread rate.
-  Learning it from what it sees cuts burned area by 14% against not learning (4 seeds, better in all 4:
-  800 → 684 ha), about half the gap to perfect information (551 ha). Steering the drone to where the guesses
-  disagree is no better than a patrol route (2–2 seeds). Only 4 seeds, one scenario (steady, 8 h).
-- **Radio?** 43% of the box has no radio line of sight; the drone relay cuts mean message delay from 26 to
-  2 min (4 seeds). Burned area is the same: units act on their last order.
-- **Did you use our datasets?** Yes: they are the app's default map (terrain, weather, the 6 units, and a spread rule fitted
-  on the history, ROC-AUC 0.832 on scenarios it never saw). The result numbers in this file are still from the second
-  map, open data for box A in the Nilgiris. **Choose "Nilgiris open data" in the sidebar to follow this script.**
 - **Can it run offline?** It is built to: no network calls outside `scripts/fetch_*`, no map tiles or CDN.
-- **Limitations?** Simplified cellular model (no spotting/crowning), assumed fuel/unit parameters,
-  smooth reanalysis wind, DEM includes canopy, FIRMS pixels larger than cells, synthetic parts labelled.
+- **Limitations?** Simplified cellular model (no spotting or crowning), assumed unit work rate and delay, no water, roads or
+  villages in the supplied files, one calibration fire for the Blackout scores.

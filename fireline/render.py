@@ -22,7 +22,7 @@ PALETTE = dict(
     engine="#1f6fd1", crew="#ffffff", drone="#c03cff", failed="#9a9a9a", new_fire="#ffe600",
     label_bg="rgba(120,0,0,0.75)", wind="#4fc3f7", tower="#ffd400", front="#ff3355", trail="#f2f2f2",
     strategy=dict(baseline="#5a6b8c", original="#9a9a9a", optimised="#ff7a1a", adapted="#ff7a1a",
-                  robust="#e0457b", no_intervention="#7f7f7f"),
+                  robust="#e0457b", nearest_front="#2f9e8f", no_intervention="#7f7f7f"),
 )
 HEAT_BINS = (100.0, 250.0, 500.0)       # litres still needed to put a burning cell out (fuel load x density)
 VEG_RGB = {GRASS: PALETTE["grass"], SHOLA: PALETTE["shola"], PLANT: PALETTE["plantation"],

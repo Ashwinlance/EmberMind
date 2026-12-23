@@ -165,7 +165,9 @@ with st.sidebar:
     seed = st.number_input("Seed", 0, 999, 0)
     steps = st.slider("Horizon (steps of 10 min)", 12, 144, 72, 6)
     scenario = dict(ignition=(int(r), int(c)), wind_speed=ws, wind_from=float(wf), events=events,
-                    roster=sc.get("roster", {}))
+                    roster=sc.get("roster", {}), dispatch_step=sc.get("dispatch_step", 0))
+    if scenario["dispatch_step"]:
+        st.caption(f"Units leave {scenario['dispatch_step'] * 10} min after the fire starts (ASSUMED: seen, reported, called out).")
     if grid.units:
         st.caption("Data: terrain, weather, units and spread history supplied by the Ooty Hacks organisers. "
                    "What is real, fitted or assumed: Data tab.")
@@ -406,7 +408,7 @@ _ne, _nc = _lb.get("n_engines", 2), _lb.get("n_crews", 2)
 _force = f"the {len(grid.units)} supplied units" if grid.units else \
     f"{_ne} engine{'s' * (_ne != 1)} + {_nc} crew{'s' * (_nc != 1)}"
 WS_CASES = {"steady: disrupt at hour 2 (fire 1 still burning)": ("steady", 12),
-            f"long_burn: disrupt at hour 12 (remote fire, {_force})": ("long_burn", 72),
+            f"long_burn: disrupt at hour 12 ({'the steady fire, 12 h later' if grid.units else 'remote fire'}, {_force})": ("long_burn", 72),
             "sidebar scenario": (None, 12)}
 
 
@@ -613,7 +615,7 @@ with TAB_BLACK:
 # ---------------- Results ----------------
 with TAB_RES:
     st.caption(f"Reports for: {MAPS[map_name]}")
-    for f in ("comparison.md", "wind_shift.md", "ablation.md", "fog_of_war.md"):
+    for f in ("comparison.md", "delay.md", "wind_shift.md", "ablation.md", "fog_of_war.md", "comms.md"):
         p = REPORTS / f
         if p.exists():
             st.markdown(p.read_text(encoding="utf-8"))
@@ -624,10 +626,10 @@ with TAB_RES:
         if gp.exists() and p.stat().st_mtime < gp.stat().st_mtime:
             st.warning(f"{p.as_posix()} is older than the current grid: run `python run_all.py` again.")
         ws = pd.read_csv(p)
-        g = (ws[ws.strategy.isin(["original", "adapted", "baseline"])]
+        g = (ws[ws.strategy.isin(["original", "adapted", "baseline", "nearest_front"])]
              .groupby(["case", "strategy"]).additional_burned_ha.agg(["mean", "min", "max", "count"]).reset_index())
         fig = go.Figure()
-        for s in ("original", "adapted", "baseline"):
+        for s in (k for k in ("original", "adapted", "baseline", "nearest_front") if k in set(g.strategy)):
             d = g[g.strategy == s]
             fig.add_bar(x=d["case"], y=d["mean"], name=s, marker_color=PALETTE["strategy"][s],
                         error_y=dict(type="data", symmetric=False, array=d["max"] - d["mean"],

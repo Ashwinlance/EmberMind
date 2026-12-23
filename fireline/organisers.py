@@ -264,6 +264,12 @@ def orientation_check(grid, raw=RAW, runs=30, horizon=6):
 
 
 # ---- scenarios, report, build -----------------------------------------------------------------------------
+# ASSUMED, chosen after a first look without a delay and before any run with one: units leave 60 min after the fire starts (seen, reported, called out). For scale:
+# the Forest Survey of India needs 60-90 min just to turn a satellite pass into an alert (fsiforestfire.gov.in, FAQ).
+# Other delays: reports/organisers/delay.md.
+DISPATCH_STEP = 6
+
+
 def scenarios(grid, weather, ignition):
     """Scenario values for this map: the supplied ignition cell and winds taken from the supplied weather."""
     med = weather["wind_speed"].median()
@@ -274,7 +280,7 @@ def scenarios(grid, weather, ignition):
     day = [dict(step=6 * h, until=6 * (h + 1), wind_speed=float(w.wind_speed), wind_from=float(w.wind_from),
                 temp_c=float(w.temp_c), rh_pct=float(w.rh_pct)) for h, w in enumerate(hours.itertuples())]
     typical = dict(wind_speed=round(float(med), 1), wind_from=round(frm))
-    return {
+    sc = {
         "supplied_day": dict(ignition=ignition, wind_speed=day[0]["wind_speed"], wind_from=day[0]["wind_from"], events=day),
         "steady": dict(ignition=ignition, **typical),
         "strong": dict(ignition=ignition, wind_speed=round(float(top.wind_speed), 1), wind_from=round(float(top.wind_from))),
@@ -283,6 +289,7 @@ def scenarios(grid, weather, ignition):
         "upslope": dict(ignition=ignition, wind_speed=typical["wind_speed"], wind_from=round(float(grid.aspect[tuple(ignition)]))),
         "long_burn": dict(ignition=ignition, **typical),
     }
+    return {k: dict(v, dispatch_step=DISPATCH_STEP) for k, v in sc.items()}
 
 
 def spread_report(coef, scores, df, oof, burn, orient, path):
@@ -347,6 +354,7 @@ def build(raw=RAW, out="data/processed/organisers", reports="reports/organisers"
               "weather": "SUPPLIED: organisers' weather.csv, average of 64 stations",
               "units": "SUPPLIED: organisers' resources.csv (speed, capacity, cooldown); one cell treated per 10-minute step is ASSUMED",
               "spread": "FITTED on the organisers' historical_transitions.csv", "burn time": "ESTIMATED from CAL01, cutoffs 18, 30 and 42",
+              "dispatch delay": f"ASSUMED: units leave {DISPATCH_STEP * 10} min after the fire starts",
               "command post": f"ASSUMED: the start cell of {units[-1]['id']} (the files name none)",
               "roads, water, villages, past ignitions": "MISSING: not in the organisers' files"}
     save_map(gs, weather, rep, core, out, reports, flags, layers)

@@ -16,6 +16,7 @@ import asyncio
 import base64
 import html
 import json
+import math
 import os
 import sys
 import tempfile
@@ -32,9 +33,14 @@ from fireline.realistic import ground, scene_data, scene_js  # noqa: E402
 OUT = Path("reports/video")
 FPS = 24
 CASES = {"long_burn": 72, "steady": 12}          # disruption step per case (hour 12 / hour 2)
-WIDE = dict(x=2, z=-3, tilt=.98, d=60, turn=-.45)           # cameras: target cell, tilt, distance, direction
-PAIR = dict(x=-9, z=-2, tilt=.86, d=100, turn=-.15)          # two tall halves need more distance
-PAIR2 = dict(x=-10, z=-1, tilt=.86, d=100, turn=.08)
+
+
+def cameras(first, second):
+    """Cameras for this run's fires: WIDE over fire A; PAIR and PAIR2 over both fires (tall halves need more distance)."""
+    (r, c), (r2, c2) = first, second or first
+    far = 34 + 1.6 * math.hypot(r - r2, c - c2)
+    both = dict(x=(c + c2) / 2 - 31.5, z=(r + r2) / 2 - 31.5, tilt=.92)
+    return dict(x=c - 31.5, z=r - 31.5, tilt=1.02, d=34, turn=-.45), dict(both, d=far, turn=-.15), dict(both, d=far, turn=.08)
 
 
 def data_line(grid):
@@ -95,6 +101,8 @@ def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, h=720):
             scene_data(land, {"o": orig, "a": adap}, {"o": "ORIGINAL strategy", "a": "ADAPTED strategy"},
                        ignition=ev["ignition"], height=h, minutes="+{t} min", relative_time=True, inline=True)]
     frames, speed = [], .12 if quick else 1
+
+    WIDE, PAIR, PAIR2 = cameras(prefix[0]["first"], ev["ignition"])
 
     def add(seconds, act, words, steps=(0, 0), cams=(WIDE, WIDE)):
         n = max(2, round(seconds * speed * FPS))

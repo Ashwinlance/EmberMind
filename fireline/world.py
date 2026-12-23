@@ -152,6 +152,12 @@ class World:
         return self.costs[unit.id]
 
     @property
+    def waiting(self):
+        """True until the units may leave: the fire must first be seen and reported, and the units called out
+        (scenario value `dispatch_step`; 0 = they leave at once)."""
+        return self.state.step < self.sc.get("dispatch_step", 0)
+
+    @property
     def weather_now(self):
         return self.weather[min(self.state.step, len(self.weather) - 1)]
 
@@ -194,6 +200,8 @@ class World:
                  noise_sigma=self.engine.noise_sigma, strategy=self.strategy.name,
                  weather=hashlib.sha256(json.dumps(self.weather, sort_keys=True).encode()).hexdigest()[:12],
                  roster=self.start_roster, version="0.1")
+        if self.sc.get("dispatch_step"):
+            m["dispatch_step"] = self.sc["dispatch_step"]
         m = json.loads(json.dumps(m, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
         m["run_id"] = hashlib.sha256(json.dumps(m, sort_keys=True).encode()).hexdigest()[:12]
         return m
@@ -207,10 +215,11 @@ class World:
                 self.audit_log(actor="system", unit=v["unit"], task=v["type"], cell=(v["r"], v["c"]),
                                conf=v["conf"], route="EXPIRED", decision="expired unanswered after 30 min",
                                reason="situation has moved on")
-        self.strategy.plan(self)
         actions = []
-        for u in self.units:
-            actions += u.act(self)
+        if not self.waiting:
+            self.strategy.plan(self)
+            for u in self.units:
+                actions += u.act(self)
         self.acts = {a["unit"]: (a["type"], int(a["r"]), int(a["c"])) for a in actions}      # who treats which cell now (drawn)
         self.engine.step(self.state, w, actions)
         for u in self.units:

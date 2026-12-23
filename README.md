@@ -14,9 +14,9 @@ data the app and the tests run on a synthetic terrain.
 
 ```bash
 pip install -r requirements.txt
-python run_all.py          # data -> cleaning -> model -> experiments -> reports/<map>/ (a few minutes; --quick ≈45 s)
+python run_all.py          # data -> cleaning -> model -> experiments -> reports/<map>/ (≈2 min; --quick ≈1 min)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 122 behaviour, constraint, data, comms, blackout, wind-shift, graphics and video tests
+python -m pytest -q        # 130 behaviour, constraint, data, comms, blackout, wind-shift, graphics and video tests
 python scripts/make_video.py    # backup demo video -> reports/video/ (≈3 min, needs kaleido + Chrome)
 python scripts/fetch_satellite.py   # once, needs internet: the photo for the Realistic view (already in data/)
 ```
@@ -28,22 +28,31 @@ python scripts/fetch_satellite.py   # once, needs internet: the photo for the Re
    history: on scenarios it never saw, ROC-AUC 0.832 against 0.680 for a wind-only rule (`reports/organisers/spread_model.md`).
 2. **Nilgiris open data**: `python run_all.py --map nilgiris`.
 
-The headline results and the v1.0 release are for the **Nilgiris** map. The experiments on the organisers' data come next.
+The results below are for the **organisers'** map. The v1.0 release holds the Nilgiris map only.
 
 **Nilgiris study area:** box A, Pykara–Pine Forest–Kadasholai (centre 11.455 N, 76.655 E), picked from the FIRMS fire
 history: 237 fire cell-days, 95% burnable. `data/raw/open/` holds the DEM, WorldCover, OSM, Open-Meteo weather and
 FIRMS files (see `docs/DATASETS.md`). Fuel moisture, fuel and unit parameters are ASSUMED.
 
-*EmberMind learns how a fire behaves while fighting it, adapts when the wind turns, and keeps crews out of danger,
-tested on real Nilgiris terrain.*
+*"EmberMind tracks a fire from late, noisy signals, gets ahead of it before it runs away, and adapts when the wind turns."*
 
-**Headline results (SIMULATED, Nilgiris map, box A, 10 seeds per scenario):** optimised vs nearest-fire baseline: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
-The 40 runs are the four scenarios where the fire lasts; the two where any plan contains it in 20–40 min are ties.
-12th-hour wind shift: adapted vs original −10% at hour 2 (8/10 seeds). Hour 12 is a tie on burned area; the
-benefit there is a third fewer unit-minutes in danger than "original + new forecast" (77 vs 113). Fog of war
-(4 seeds): learning the hidden spread rate burns 14% less than not learning (4/4). The fire model gives a relative
-fire-risk ranking, not an accurate probability: on the 2026 test season (36 fire cell-days) its trees win on
-ROC-AUC (0.870 vs 0.856), logistic regression wins on PR-AUC and Brier. Details and losing seeds: `docs/STATUS.md`.
+**Headline results (SIMULATED, organisers' map, 5 scenarios × 10 seeds; units leave after 60 min, ASSUMED):**
+
+| | naive baseline (nearest fire) | stronger rule (nearest spreading cell, coordinated) | EmberMind |
+|---|---|---|---|
+| fires not contained within 12 h | 36 of 50 | 14 of 50 | **0 of 50** |
+| burned area, median (mean) | 2092 ha (1827) | 92 ha (588) | **74 ha (69)** |
+
+- **Where it loses:** the stronger rule burns less in 6 of 50 runs. If units could leave at minute 0, the naive baseline burns less in
+  23 of 50 runs, by at most 6 ha (`delay.md`).
+- **Wind shift at hour 2:** adapted 44 ha against 328 for the original plan on average, because it stops the fires that run away; in 5 of 10
+  seeds the original is slightly better (median 30 vs 34 ha). At hour 12 it is a tie: the first fire is already out.
+- **Fog of war:** learning a hidden, faster spread rate helps by only 3%; every fog mode loses this fire.
+- **Blackout, CAL01 only, cutoffs never tuned on:** affected area F1 0.94, burning now 0.53, new cells 0.19 (+3 steps) and 0.40 (+6). A simple
+  growing ring is slightly better on new cells (0.22 / 0.41). No accuracy is claimed for the blind scenarios.
+
+**Second map (Nilgiris, 10 seeds, no delay):** Burned less than the baseline in all 40 runs: 17-57% less on average, depending on the scenario
+(single runs 4-75%); two short scenarios are ties. Details and losing seeds for both maps: `docs/STATUS.md`, `docs/DEMO.md`.
 
 | Path | What |
 |---|---|

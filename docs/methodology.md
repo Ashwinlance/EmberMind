@@ -137,6 +137,26 @@ than "original + new forecast" (77 vs 113), so triage and pull-backs trade a lit
 with losing seeds in long_burn (5) and upslope (4); on box A: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
 The 40 runs are the four scenarios where the fire lasts; the two where it is contained in 20–40 min are ties.
 
+## Results on the organisers' map (phase 3)
+**Delay.** Units and drone stay at their start cells until `dispatch_step` (60 min, ASSUMED). It was chosen after a first look without a delay, in which the baseline often won, and fixed before any run with one; the Forest Survey of India
+states 60–90 min just to process a satellite pass into an alert (fsiforestfire.gov.in, FAQ). `delay.md` repeats everything at 0–120 min.
+
+**References.** `baseline` sends each unit to its nearest burning cell without coordination. `nearest_front` sends units to the nearest cells that can
+still spread, one unit per cell, every step; it has no forecast, risk map or firebreaks. `long_burn` starts exactly like `steady`
+on this map, so it is left out of the averages.
+
+**Tipping point.** After an hour the fire gains roughly as many cells per step as six units can treat (at most six). A plan that is slightly better gets
+ahead and holds the fire near 70 ha; a slightly worse one falls behind and loses 2000 ha or more. Means are therefore dominated by lost fires, so
+we report medians and the number of fires not contained as well. The size of the gap depends on the ASSUMED work rate.
+
+| | baseline | nearest_front | optimised |
+|---|---|---|---|
+| not contained (of 50) | 36 | 14 | 0 |
+| median / mean ha | 2092 / 1827 | 92 / 588 | 74 / 69 |
+
+**Ablation** (steady, wind_shift; 5 seeds): baseline 2176 ha, `nearest_front` 723, no look-ahead or firebreaks 74, no risk 65, full 66. The value-weighted
+choice of cells does most of the work here; the risk map does not help.
+
 ## Graphics (`realistic.py`, `render.py`, `render3d.py`)
 **Realistic views.** The simulation's frames are drawn on the map's own heights (× 1.6): from a drone camera (3D) or straight
 from above (2D). The Nilgiris ground uses a Sentinel-2 photo (22 January 2026, 10 m); the organisers' map has no photo, so its
