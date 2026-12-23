@@ -15,7 +15,7 @@ Speech is about 2:10 at 150 words a minute (pitch line included), which leaves a
 | Time | Show | Say |
 |---|---|---|
 | 0:00 | Data tab (REAL/ASSUMED table) | *Pitch line, then:* Box A above Pykara: real terrain, land cover, roads, weather and 237 satellite fire cell-days. Fuel and unit parameters are assumed, and labelled so. Everything you see is a simulation |
-| 0:25 | Simulation tab: baseline vs optimised side by side on the satellite photo; it plays by itself (Follow fire = close-up) | Same fire, same seed, same units. The optimised planner looks 3 h ahead and assigns units with the Hungarian method; every decision has a reason. Here: 148 ha vs 371 ha |
+| 0:25 | Simulation tab: baseline vs optimised side by side on the satellite photo; it plays by itself (Medium = fire and units, Unit = close-up) | Same fire, same seed, same units. The optimised planner looks 3 h ahead and assigns units with the Hungarian method; every decision has a reason. Here: 148 ha vs 371 ha |
 | 0:45 | Results tab: comparison table and box plot | Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%). Those are the four scenarios where the fire lasts; the other two are ties. Without the look-ahead the planner is worse than the baseline, so the look-ahead does the work |
 | 1:10 | Command tab: ⚡ Disrupt now | Wind reverses and strengthens, an engine fails, a second fire starts. No restart: same run, nothing reset, no new units. Re-planned at once (the banner shows the ms). Purple = predicted fire path |
 | 1:30 | Fog of war tab: truth vs belief, "Learning the hidden spread rate" | Under fog the planner can't see the whole fire or its true spread rate. Learning that rate burns 14% less than not learning: 4 seeds, better in all 4 |
@@ -47,8 +47,8 @@ Every frame says SIMULATED and lists what is REAL and what is ASSUMED.
   Not validated against real fire perimeters.
 - **Is that real footage?** No. The ground is a real satellite photo (Sentinel-2, 22 January 2026) on real heights,
   drawn 1.6 times taller. Where it burns, the wind, the units and the numbers come from the simulation, on 100 m
-  cells. Flames, smoke, trees and vehicles are drawn on top and are not to scale. The organisers' map has no photo: its ground is painted
-  from their land cover. In the 2D view, the switch "Exact cells" shows the squares the simulation computes.
+  cells. Flames, smoke, trees and vehicles are drawn on top and are not to scale. The organisers' map has no photo: its ground is drawn
+  from their land cover. The button "Exact cells" shows the squares the simulation computes.
 - **Why Hungarian?** Optimal one-to-one unit-task matching, milliseconds per re-plan.
 - **Why does the adaptation not win at hour 12?** It doesn't: it's a tie on burned area. Two large fires against
   2 engines and 1 crew, so no plan changes much (even vs the baseline only −3%). What the full adaptation buys

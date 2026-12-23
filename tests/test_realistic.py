@@ -12,7 +12,7 @@ from fireline import realistic as R
 from fireline.disrupt import Disruption, apply as disrupt_apply
 from fireline.geo import H, W, bounds, load_area
 from fireline.grid import synthetic_nilgiris
-from fireline.render import arrival_layer, fire_labels
+from fireline.render import arrival_layer, fire_labels, legend_html
 from fireline.sim import BURNED, BURNING, SUPPRESSED, UNBURNED
 from fireline.world import World
 
@@ -87,17 +87,18 @@ def test_scene_ids_only_change_when_something_changed(frames):
     d = R.scene_data(land, {"r": frames[:-1]}, {"r": "R"})
     assert a["id"] == b["id"] and a["runs_id"] == b["runs_id"] == c["runs_id"] != d["runs_id"] and a["id"] != c["id"]
     assert len(json.dumps(a)) < 3e6
-    assert "illustrative" in a["note"] and "100 m cells" in a["note"] and "SIMULATED" in (R.HERE / "scene.js").read_text(encoding="utf-8")
+    assert "illustrative" in a["note"] and "100 m cells" in a["note"] and "SIMULATED" in (R.HERE / "look_scene.js").read_text(encoding="utf-8")
 
 
-def test_without_photo_the_grid_itself_is_painted():
+def test_without_photo_the_land_cover_is_drawn_and_the_view_says_so(frames):
     d = R.ground(GRID, folder="no/such/folder")
-    assert not d["real"] and "no photo" in d["label"]
-    assert d["around"]["invented"] and "hills outside the white line are invented" in d["label"]
+    assert not d["real"] and d["photo"] is None and "no photo" in d["label"]
     z = unpack(d["heights"], "<u2").reshape(d["n"], d["n"]) / 10
     at = ((np.arange(H) + .5) / H * (d["n"] - 1)).round().astype(int)
     mine = GRID.elevation - GRID.elevation.min()
     assert np.abs(z[np.ix_(at, at)] - mine).mean() < 15                   # same hills as the simulation
+    note = R.scene_data(d, {"r": frames}, {"r": "R"})["note"]
+    assert "land outside the white line is invented" in note
 
 
 @pytest.mark.skipif(not (ROOT / "data/raw/open/satellite_box.jpg").exists(), reason="photo not downloaded")
@@ -109,11 +110,8 @@ def test_photo_and_heights_belong_to_the_simulated_box():
     if g.name != "processed_open_data":
         pytest.skip("the real grid is not built")
     d = R.ground(g, ROOT / "data/raw/open")
-    assert d["real"] and info["date"] in d["label"] and d["around"]
-    assert "invented" not in d["around"] and "invented" not in d["label"]
-    assert R.flat_ground(g, ROOT / "data/raw/open")[1] == d["label"]
-    for f in (R.ground(GRID, ROOT / "data/raw/open")["label"], R.flat_ground(GRID, ROOT / "data/raw/open")[1]):
-        assert "no photo" in f                                            # never a real photo on another map
+    assert d["real"] and info["date"] in d["label"] and d["photo"]
+    assert "no photo" in R.ground(GRID, ROOT / "data/raw/open")["label"]                                            # never a real photo on another map
     water = unpack(d["water"]).reshape(320, 320).reshape(H, 5, W, 5).mean((1, 3)) / 255
     assert water[g.water].mean() > .5 and water[~g.water].mean() < .05    # the drawn lake is the grid's lake
 
@@ -141,9 +139,26 @@ def test_live_incident_keeps_its_identity_through_a_disruption():
     assert d["live"] == "7" and run["star"] == list(ign) and sum(u[4] for u in run["steps"][0]["units"]) == 1
 
 
+def test_put_out_cells_have_their_own_look_and_a_legend_entry(frames):
+    put_out = {(i, r, c) for i, fr in enumerate(frames) for r, c in np.argwhere(fr["fire"] == SUPPRESSED).tolist()}
+    codes = unpack(R.run_data(frames, "x")["codes"]).reshape(len(frames), H, W)
+    assert put_out and put_out == {tuple(v) for v in np.argwhere(codes == SUPPRESSED).tolist()}
+    for view in ("Realistic 3D", "Realistic 2D"):
+        assert "wet, dark" in legend_html(None, view) and "put out" in legend_html(None, view)
+    assert "wetT" in (R.HERE / "drone_shaders.js").read_text(encoding="utf-8")
+
+
+def test_every_button_is_there():
+    js = (R.HERE / "look_scene.js").read_text(encoding="utf-8")
+    for name in ('data-a="smoke"', 'data-a="exact"', 'data-a="quality"', 'data-a="play"', *(f'data-c="{c}"' for c in ("close", "medium", "wide", "unit", "all"))):
+        assert name in js
+
+
 def test_scene_loads_nothing_from_the_internet():
     js = "\n".join((R.HERE / f).read_text(encoding="utf-8") for f in R.SCENE_FILES)
-    assert all((R.HERE / f).exists() for f in ("textures.js", "shaders.js", "scene.js")) and len(R.SCENE_FILES) == 3
-    assert not re.findall(r"https?://|\bfetch\(|XMLHttpRequest|\bimport\s*\(|^import ", js, re.M)
+    assert not re.findall(r"https?://|\bfetch\(|XMLHttpRequest|WebSocket|\bimport\s*\(|^import ", js, re.M)
     assert "export default function" in js and R.scene_js().index("REVISION") < R.scene_js().index("class FireScene")
     assert "MIT" in (R.HERE / "three.LICENSE.txt").read_text(encoding="utf-8")
+    assert "enableStaticServing = true" in (ROOT / ".streamlit/config.toml").read_text(encoding="utf-8")
+    files = R.look_files()
+    assert all(v.startswith("app/static/look/") and (ROOT / v[4:]).exists() for k, v in files.items() if k != "info")

@@ -60,10 +60,10 @@ ROC-AUC (0.870 vs 0.856), logistic regression wins on PR-AUC and Brier. Details 
 | `fireline/disrupt.py` | 12th-hour wind shift: disrupt the live run, adapt, original vs adapted under identical conditions |
 | `fireline/comms.py` | chain of command, radio dead zones, drone relay, SITREP, CAP exercise files |
 | `fireline/render.py` | shared palette, 2D map frames, legend, light/dark chart templates, KPI numbers |
-| `fireline/realistic.py`, `fireline/scene3d/` | Realistic view: satellite photo (or ground painted from the land cover) on the terrain, trees, flames, smoke, burnt ground, vehicles (three.js, stored in the project) |
-| `fireline/paint.py` | painted ground and the realistic 2D map; "Exact cells" shows the plain squares |
+| `fireline/realistic.py`, `fireline/scene3d/` | Realistic 3D (drone) and 2D (satellite) views: photo textures and tree models (CC0, stored in `static/look/`), flames, smoke, wet put-out ground, vehicles, forecast glow (three.js, stored in the project) |
+| `fireline/blackout_view.py` | the Blackout tab's data: estimate at the cutoff, +3/+6 forecast, real fire for CAL01 only |
 | `fireline/render3d.py` | plain 3D terrain view, camera presets, in-browser Play (Plotly frames) |
-| `app.py` | G9/G10: interface with side-by-side runs, Realistic/3D/2D views, colour layers, scripted wind shift, decision reasons |
+| `app.py` | G9/G10: interface with side-by-side runs, Realistic 3D/2D and plain cells views, Blackout forecast, colour layers, scripted wind shift, decision reasons |
 | `scripts/make_video.py` | backup demo video (MP4 + poster) from the real-map long_burn run |
 | `docs/methodology.md` | equations, assumptions, limitations |
 

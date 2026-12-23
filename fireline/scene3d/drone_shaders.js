@@ -8,7 +8,7 @@ const FULL_V = `varying vec2 uv0; void main(){ uv0 = position.xy * .5 + .5; gl_P
 const COMMON = `
 #define EDGE .30
 precision highp sampler2DShadow; precision highp sampler3D; precision highp sampler2DArray;
-uniform sampler2D heightT, coverT, patT, burnT, srcT, dimT, skyT; uniform sampler2DShadow shadowT; uniform mat4 shadowM;
+uniform sampler2D heightT, coverT, patT, burnT, srcT, dimT, skyT, wetT; uniform sampler2DShadow shadowT; uniform mat4 shadowM;
 uniform vec3 sun, sunC, skyC, hazeC, eye; uniform vec2 wind, skyAt; uniform float t, flat2D, shadowPx;
 float inMap(vec2 w){ vec2 a = step(abs(w), vec2(32.)); return a.x * a.y; }
 float heightAt(vec2 w){                                       // the map's own hills; mirrored and mixed with invented hills outside it
@@ -16,6 +16,7 @@ float heightAt(vec2 w){                                       // the map's own h
   float h = textureLod(heightT, w / 64. + .5, 0.).r; if (out1 > 0.) h += out1 * (textureLod(patT, w / 210. + .13, 0.).r - .42) * 9.; return h; }
 vec3 normalAt(vec2 w, float e){ return normalize(vec3(heightAt(w - vec2(e, 0.)) - heightAt(w + vec2(e, 0.)), 2. * e, heightAt(w - vec2(0., e)) - heightAt(w + vec2(0., e)))); }
 vec4 burnAt(vec2 w){ return texture(burnT, w / 64. + .5) * inMap(w); }          // how far burnt, how hot, how fresh, firebreak
+float wetAt(vec2 w){ vec2 a = texture(patT, w / 13.).rg - .5, b = texture(patT, w / 4.3 + .4).gr - .5; return smoothstep(.30, .62, texture(wetT, (w + a * 1.2 + b * .7) / 64. + .5).r) * inMap(w); }          // ground the units have put out
 float dither(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 float sunlight(vec3 p, vec2 px){                               // soft shadows of hills and trees, and the light shade of the smoke
   vec3 s = (shadowM * vec4(p, 1.)).xyz * .5 + .5; float lit = 1.;
@@ -96,21 +97,24 @@ void main(){ vec2 w = P.xz; float d = flat2D > .5 ? 60. : distance(eye, P); vec4
   float canopy = smoothstep(.30, .55, cov.g + (B.b - .3) * .35) * smoothstep(12., 40., d) * (1. - photoOn); col = mix(col, vec3(.030, .046, .017) * (.35 + 1.1 * C.b + .9 * B.b), canopy * .90);                 // forest floor hardly shows from far away
   float scorch = smoothstep(EDGE - .15, EDGE, e) * (1. - burnt); col = mix(col, col * vec3(.62, .43, .28), scorch * .85); float water = texture(waterT, w / 64. + .5).r;
   if (burnt > .01) { vec3 cb, rb; ground(5., w, .065, pick, cb, rb); float ash = smoothstep(.50, .78, B.r * .5 + C.r * .35 + D.g * .2) * (.85 - .5 * burn.b);
-    vec3 black = cb * vec3(.24, .265, .30) * (.45 + .55 * D.g + .55 * E.g) + vec3(.004); black = mix(black, vec3(.20, .185, .17) * (.45 + .6 * rb.b + .5 * E.g), ash * .70); black *= .72 + .6 * A.r; col = mix(col, black, burnt * (1. - .93 * water)); rel = mix(rel, rb, burnt); }
+    vec3 black = cb * vec3(.24, .265, .30) * (.45 + .55 * D.g + .55 * E.g) + vec3(.004); black = mix(black, vec3(.20, .185, .17) * (.45 + .6 * rb.b + .5 * E.g), ash * .70); black *= .72 + .6 * A.r; float wet = wetAt(w); black = mix(black, vec3(.011, .024, .030) * (.55 + .8 * D.g + .5 * E.g), wet * .94); col = mix(col, black, burnt * (1. - .93 * water)); rel = mix(rel, rb, burnt); }
   float cut = smoothstep(.30, .62, burn.a + (C.g - .5) * .25); col = mix(col, vec3(.30, .20, .125) * (.7 + .6 * D.g), cut * .9);                               // firebreak: bare soil
   float k = .95 * (1. - smoothstep(8., 50., d) * .55); vec3 n = normalize(n0 + vec3((rel.x - .5) * k, 0., -(rel.y - .5) * k) + vec3(C.r - .5, 0., C.g - .5) * .22);
   float s = max(dot(n, sun), 0.) * (n0.y > 0. ? smoothstep(-.02, .10, dot(n0, sun)) : 1.); if (s > 0.) s *= sunlight(P + n0 * .03, gl_FragCoord.xy);
   float ao = mix(1., .52, cov.g * (1. - burnt)) * (.72 + .28 * rel.b); vec3 c = col * (sunC * s + skyC * (.55 + .45 * n.y) * ao + firelight(P));
   if (water > .02) { vec3 v = normalize(eye - P), wn = normalize(vec3((D.r - .5) * .10, 1., (D.g - .5) * .10)); vec3 r = reflect(-v, wn); r.y = abs(r.y); float fr = .03 + .97 * pow(1. - max(dot(v, wn), 0.), 5.); c = mix(c, vec3(.012, .028, .030) + skyColour(r) * fr * .8, smoothstep(.35, .65, water)); }
+  if (burnt > .01) { float wet = wetAt(w) * burnt * (1. - water); if (wet > .02) { vec3 v = flat2D > .5 ? vec3(0., 1., 0.) : normalize(eye - P), wn = normalize(n0 + vec3((D.r - .5) * .16, 0., (D.g - .5) * .16)), r = reflect(-v, wn); r.y = abs(r.y); float pool = smoothstep(.42, .62, C.r * .5 + D.g * .3 + B.b * .3);      // wet: the sky shines in it
+    vec3 sky = min(skyColour(r), vec3(1.)) * vec3(.62, .86, 1.); c = c * (1. - .35 * wet) + wet * (vec3(.007, .018, .024) * (.5 + pool) + sky * mix(.012, .10, pow(1. - max(dot(v, wn), 0.), 4.)) * (.15 + pool)); } }
   float hot = smoothstep(.10, .45, burn.g), line = exp(-pow((e - EDGE - .03) / max(.028, wide * 1.2), 2.)) * hot, flick = .55 + .9 * texture(patT, w / 1.3 + vec2(t * .19, t * .13)).g;
   float coals = hot * burnt * smoothstep(.66, .92, D.g * .6 + C.g * .45 + .10 * sin(t * 2.3 + D.r * 40.)) * (1. - smoothstep(.45, .95, burn.r));
   c += (vec3(1., .30, .045) * 5.5 * line * smoothstep(.25, .6, flick * (.4 + C.g)) + vec3(1., .22, .03) * 2.4 * coals) * (1. - cut);
+  if (flat2D < .5) { float o = max(abs(w.x), abs(w.y)) - 32.; c = mix(c, vec3(1.), .55 * (1. - smoothstep(.02, .035 + 1.2 * fwidth(o), abs(o)))); }                    // the edge of the map: land beyond it is invented
   gl_FragColor = vec4(haze(c, P), 1.); }`;
 
 // ---------------------------------------------------------------- trees and shrubs: photos of CC0 models from 32 directions
 const WOOD_V = (shadow) => `${COMMON}
 attribute vec4 at; attribute vec2 look; uniform vec4 place; uniform vec3 toEye, side, sizes[6]; uniform vec4 units[12]; uniform float grow, ortho;
-varying vec2 q; varying vec3 P, R0, U0, D0, tint; varying vec4 state; flat varying vec2 tileAt; flat varying float kind3; varying float big;
+varying vec2 q; varying vec3 P, R0, U0, D0, tint; varying vec4 state; flat varying vec2 tileAt; flat varying float kind3; varying float big, soaked;
 void main(){ vec2 w = at.xy * place.zw + place.xy; float kind = floor(look.x + .5), r1 = at.w, r2 = look.y; vec3 sz = sizes[int(kind)]; float H = at.z * grow, s = H / sz.x, y = heightAt(w);
   vec4 b = burnAt(w); float burnt = smoothstep(EDGE - .02, EDGE + .03, b.r + (r2 - .5) * .10), bare = step(.11, r1) * step(.5, burnt); if (b.a > .45) s = 0.;
   for (int i = 0; i < 12; i++) if (distance(w, units[i].xy) < units[i].z) s = 0.;                                            // nothing grows through a vehicle
@@ -120,15 +124,15 @@ void main(){ vec2 w = at.xy * place.zw + place.xy; float kind = floor(look.x + .
   vec3 R = normalize(vec3(cos(turn), 0., -sin(turn))), U = normalize(cross(d, R)); float flip = r2 > .5 ? -1. : 1.; q = vec2(position.x * flip, position.y);
   P = c + (R * position.x + U * position.y) * sz.z * s; R0 = R * flip; U0 = U; D0 = d; big = sz.z * s; vec4 A = texture(patT, w / 23.), B = texture(patT, w / 4.1);
   tint = (kind < 2.5 ? mix(vec3(.62, .86, .50), vec3(.98, .92, .56), r2 * .55 + A.r * .35) : kind < 3.5 ? mix(vec3(1.7, 2.3, 1.2), vec3(2.3, 2.3, 1.2), r2) : mix(vec3(.62, .80, .50), vec3(.86, .82, .50), r2)) * (.62 + .55 * r1 + .35 * B.r);
-  float heat = smoothstep(.1, .5, b.g) * smoothstep(EDGE - .12, EDGE, b.r) * (1. - smoothstep(EDGE + .02, EDGE + .22, b.r)); state = vec4(burnt, bare, heat, smoothstep(EDGE - .13, EDGE - .02, b.r));
+  soaked = wetAt(w) * burnt; float heat = smoothstep(.1, .5, b.g) * smoothstep(EDGE - .12, EDGE, b.r) * (1. - smoothstep(EDGE + .02, EDGE + .22, b.r)); state = vec4(burnt, bare, heat, smoothstep(EDGE - .13, EDGE - .02, b.r));
   gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.); vec4 near = projectionMatrix * viewMatrix * vec4(P + d * big * ${shadow ? "-.10" : ".38"}, 1.); gl_Position.z = near.z / near.w * gl_Position.w; if (s == 0.) gl_Position = vec4(2., 2., 2., 1.); }`;
-const WOOD_F = (shadow) => `${COMMON} uniform sampler2D colourT, shapeT, sideT; varying vec2 q; varying vec3 P, R0, U0, D0, tint; varying vec4 state; flat varying vec2 tileAt; flat varying float kind3; varying float big;
+const WOOD_F = (shadow) => `${COMMON} uniform sampler2D colourT, shapeT, sideT; varying vec2 q; varying vec3 P, R0, U0, D0, tint; varying vec4 state; flat varying vec2 tileAt; flat varying float kind3; varying float big, soaked;
 void main(){ vec2 u = q * .495 + .5; vec2 px = u * 192.; float lod = clamp(.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))) - .35, 0., 4.); vec2 uv = (tileAt + vec2(u.x, 1. - u.y)) / vec2(16., 12.);
   vec3 sh = textureLod(shapeT, uv, lod).rgb; float a = mix(sh.r * (1. + lod * .22), sh.b * .82, state.y);
   ${shadow ? "if (a < .45) discard; gl_FragColor = vec4(1.);" : `a = clamp((a - .42) / max(fwidth(a), .08) + .5, 0., 1.); if (a < .02) discard;
   vec3 col = pow(textureLod(colourT, uv, lod).rgb, vec3(2.2)), sd = textureLod(sideT, uv, lod).rgb; vec2 m = mix(sd.rg, vec2(sd.b, .5), state.y) * 2. - 1.; m.x *= 1.; vec3 nv = vec3(m, sqrt(max(0., 1. - dot(m, m))));
   vec3 n = normalize(R0 * nv.x + U0 * nv.y + D0 * nv.z), ball = normalize(R0 * q.x + U0 * q.y + D0 * .55 + vec3(0., .35, 0.)); n = normalize(mix(n, ball, .55 * (1. - state.y)));
-  float up = clamp(q.y * .5 * abs(U0.y) + .5 + D0.y * .3, 0., 1.), open = sh.g; col *= tint; col = mix(col, vec3(dot(col, vec3(.4))) * vec3(.75, .95, .42), .35); col = mix(col, vec3(dot(col, vec3(.4))) * vec3(.98, .64, .40) * (kind3 > .5 ? .45 : 1.), max(state.w * .75, state.x) * (1. - state.y)); col = mix(col, vec3(.013, .011, .010), state.y);
+  float up = clamp(q.y * .5 * abs(U0.y) + .5 + D0.y * .3, 0., 1.), open = sh.g; col *= tint; col = mix(col, vec3(dot(col, vec3(.4))) * vec3(.75, .95, .42), .35); col = mix(col, vec3(dot(col, vec3(.4))) * vec3(.98, .64, .40) * (kind3 > .5 ? .45 : 1.), max(state.w * .75, state.x) * (1. - state.y)); col = mix(col, vec3(.013, .011, .010), state.y); col = mix(col, vec3(.016, .040, .050), soaked * .85);
   vec3 S = P + D0 * nv.z * big * .35; float lit = sunlight(S, gl_FragCoord.xy), nl = dot(n, sun), front = max(nl * .85 + .15, 0.), through = pow(max(dot(-D0, sun), 0.) * .5 + .5, 3.) * .55 * (1. - state.y);
   float ao = mix(.30, 1., up) * mix(.45, 1., open); vec3 c = col * (sunC * lit * (front * mix(.55, 1.15, open) + through * vec3(.95, 1.05, .35)) + skyC * ao * (.62 + .38 * n.y) + firelight(P) * (1.15 - .6 * up));
   c += vec3(1., .30, .05) * 1.6 * state.z * smoothstep(.45, .85, texture(patT, P.xz / 1.3 + vec2(t * .21, P.y * .5 - t * .35)).g) * (1. - state.y * .5) * step(.5, flat2D);
@@ -164,11 +168,17 @@ const DOME_F = `${COMMON} varying vec2 uv0; uniform mat4 unproj; void main(){ ve
   gl_FragColor = vec4(mix(c, hazeC * (1. + g * vec3(1., .72, .42)), exp(-max(d.y, 0.) * 13.)), 1.); }`;
 const PICK_F = `uniform sampler2D m; uniform vec2 px; varying vec2 uv0; void main(){ vec3 c = vec3(0.); for (int i = 0; i < 4; i++) c += min(texture2D(m, uv0 + (vec2(i & 1, i >> 1) * 2. - 1.) * px).rgb, vec3(9.)); c *= .25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(1.1, 2.6, l) * smoothstep(1.15, 2.0, c.r / max(c.b, .02)), 1.); }`;
 const BLUR_F = `uniform sampler2D m; uniform vec2 px; varying vec2 uv0; void main(){ vec3 c = texture2D(m, uv0).rgb * .20; for (float i = 1.; i < 5.; i++) { float w = exp(-i * i * .11) * .165; c += (texture2D(m, uv0 + px * i * 1.5).rgb + texture2D(m, uv0 - px * i * 1.5).rgb) * w; } gl_FragColor = vec4(c, 1.); }`;
-const FILM_F = `${COMMON} uniform sampler2D sceneT, volT, glowT, cellT, depthT; uniform mat4 unproj; uniform float exact, smokeOn; uniform vec2 size; varying vec2 uv0;
+const FILM_F = `${COMMON} uniform sampler2D sceneT, volT, glowT, cellT, depthT, layerT, glowMapT; uniform vec3 show; uniform mat4 unproj; uniform float exact, smokeOn; uniform vec2 size; varying vec2 uv0;
 vec3 tone(vec3 x){ x *= .82; return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
-void main(){ vec3 c = texture2D(sceneT, uv0).rgb; vec2 h = .75 / size * 2.; vec4 v = (texture2D(volT, uv0 + h * vec2(.5, .25)) + texture2D(volT, uv0 + h * vec2(-.5, -.25)) + texture2D(volT, uv0 + h * vec2(-.25, .5)) + texture2D(volT, uv0 + h * vec2(.25, -.5))) * .25;
-  if (smokeOn > .5) c = c * (flat2D > .5 ? mix(v.a, 1., .55 * smoothstep(1., 3., c.r) * step(c.b * 2.5, c.r)) : v.a) + v.rgb; else v.a = 1.; c += texture2D(glowT, uv0).rgb * .34 * mix(.35, 1., v.a); c = tone(c); float l = dot(c, vec3(.3, .59, .11));
+float outline(float v, float at){ return 1. - smoothstep(.8, 1.9, abs(v - at) / max(fwidth(v), 1e-4)); }
+void main(){ vec3 c = texture2D(sceneT, uv0).rgb; float z0 = texture2D(depthT, uv0).r; vec4 p0 = unproj * vec4(uv0 * 2. - 1., z0 * 2. - 1., 1.); vec2 here = p0.xz / p0.w; float land = step(z0, .99999) * inMap(here);
+  if (show.x * land > .5) { float k = texture2D(layerT, here / 64. + .5).r; c = mix(c, vec3(.34, .035, .60) * (.12 + 1.1 * dot(c, vec3(.3, .59, .11))), k * .72); }                                                    // colour layer: purple, never fire-like
+  vec2 h = .75 / size * 2.; vec4 v = (texture2D(volT, uv0 + h * vec2(.5, .25)) + texture2D(volT, uv0 + h * vec2(-.5, -.25)) + texture2D(volT, uv0 + h * vec2(-.25, .5)) + texture2D(volT, uv0 + h * vec2(.25, -.5))) * .25;
+  if (smokeOn > .5) c = c * (flat2D > .5 ? mix(v.a, 1., .55 * smoothstep(1., 3., c.r) * step(c.b * 2.5, c.r)) : v.a) + v.rgb; else v.a = 1.; c += texture2D(glowT, uv0).rgb * .34 * mix(.35, 1., v.a); c = tone(c); vec3 real = vec3(0.); float realA = 0.;
+  if (show.y * land > .5) { vec3 k = texture2D(glowMapT, here / 64. + .5).rgb; float p3 = smoothstep(.03, .75, k.r), p6 = smoothstep(.03, .75, k.g) * (1. - .75 * p3); vec3 l0 = vec3(.35 + .65 * dot(c, vec3(.3, .59, .11))); c = mix(c, vec3(.05, .16, .95) * l0 * 1.5, p6 * .72); c = mix(c, vec3(.92, .03, .36) * l0 * 1.6, p3 * .80); }      // Blackout forecast: +3 steps pink, +6 steps blue
+  float l = dot(c, vec3(.3, .59, .11));
   c = mix(vec3(l), c, flat2D > .5 ? .74 : 1.02); c = mix(c, c * vec3(1.05, 1., .93), smoothstep(.3, .9, l)); c = mix(c, c * c * (3. - 2. * c), .28); c = mix(c, c * vec3(.94, 1., 1.07), 1. - smoothstep(0., .3, l)); c = pow(c, vec3(1. / 2.2));
+  if (show.z * show.y * land > .5) { float k = texture2D(glowMapT, here / 64. + .5).b; c = mix(c, vec3(.35, .62, 1.), outline(k, .17)); c = mix(c, vec3(1., .45, .78), outline(k, .50)); c = mix(c, vec3(1.), outline(k, .83)); }      // the real CAL01 fire: now white, +3 pink, +6 blue
   if (exact > .5) { vec4 p = unproj * vec4(uv0 * 2. - 1., texture2D(depthT, uv0).r * 2. - 1., 1.); vec2 w = p.xz / p.w + 32., f = fract(w), wd = fwidth(w); if (all(greaterThan(w, vec2(0.))) && all(lessThan(w, vec2(64.)))) { vec4 k = texelFetch(cellT, ivec2(w), 0);
       vec2 g = min(f, 1. - f) / max(wd, vec2(.0001)); float line = (1. - smoothstep(.0, 1.1, min(g.x, g.y))) * smoothstep(.35, .1, max(wd.x, wd.y)); c = mix(c, k.rgb, k.a * .92); c = mix(c, vec3(1.), line * (.10 + .25 * step(.01, k.a))); } }
   vec2 e = uv0 - .5; if (flat2D < .5) c *= 1. - dot(e, e) * .42; c += (dither(gl_FragCoord.xy + fract(t) * 61.) - .5) * .022; if (flat2D > .5) { vec2 at = (unproj * vec4(uv0 * 2. - 1., 0., 1.)).xz, wd = fwidth(at); float o = max(abs(at.x), abs(at.y)) - 32.; c = mix(c, mix(vec3(dot(c, vec3(.3, .59, .11))), c, .35) * .5, step(0., o)); c = mix(c, vec3(1.), .75 * (1. - smoothstep(.6, 1.4, abs(o) / max(wd.x, wd.y)))); } gl_FragColor = vec4(c, 1.); }`;

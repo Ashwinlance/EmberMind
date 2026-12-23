@@ -1,4 +1,4 @@
-"""Turns the big CC0 downloads (scripts/fetch_look.py) into the small files the app uses: fireline/static/look/ (about 15 MB).
+"""Turns the big CC0 downloads (scripts/fetch_look.py) into the small files the app uses: static/look/ (about 15 MB).
 
     python scripts/bake_look.py            # about a minute, local Chrome, offline
 
@@ -22,7 +22,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.fetch_look import GROUNDS, SHRUBS, SKY, TREES  # noqa: E402
 
-RAW, OUT = Path("data/raw/look"), Path("fireline/static/look")
+RAW, OUT = Path("data/raw/look"), Path("static/look")
 CHROME = [Path(p) for p in ("C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")]
 TILE, TURNS, HEIGHTS = 192, 8, [8, 32, 58, 88]                # pixels per photo, directions around, degrees above the ground
 

@@ -70,28 +70,28 @@ def _chip(rgb, text, shape="square"):
             f"height:11px;background:{col};border:1px solid #555;{style};vertical-align:-1px'></span> {text}</span>")
 
 
+def _line(parts):
+    return "<div style='font-size:12.5px;line-height:1.9;opacity:0.9'>" + "".join(parts) + "</div>"
+
+
+def _text(t):
+    return f"<span style='margin-right:12px'>{t}</span>"
+
+
+NATURAL = [_chip((255, 140, 30), "flames, glowing edge = burning"), _chip((52, 48, 46), "black ground, ash = burned"),
+           _chip((24, 74, 90), "wet, dark blue-grey ground with light steam = put out"), _chip((158, 132, 100), "bare earth = firebreak")]
+
+
 def legend_html(overlay=None, view="2D cells", supplied=False):
-    """One HTML line: fire states (intensity), units, markers, overlay. Same colours in "2D cells" and "3D"; "Realistic"
-    and the realistic "2D" map draw the same states as fire, black ground, blue-green ground and bare earth.
+    """One HTML line: fire states, units, markers, overlay. Same colours in "2D cells" and "3D cells"; the realistic views
+    draw the same states as flames, burnt ground, wet ground and bare earth.
     `supplied`: the map has the organisers' units (U1, U2, ...) instead of our engines and crews."""
-    if view == "2D":
-        parts = [_chip((255, 140, 30), "burning (brighter = more intense)"), _chip((38, 35, 34), "black = burned"),
-                 _chip((30, 88, 84), "blue-green = suppressed"), _chip((150, 118, 84), "bare earth = firebreak"),
-                 *([_chip(PALETTE["engine"], "supplied unit ■")] if supplied else
-                   [_chip(PALETTE["engine"], "engine ■"), _chip(PALETTE["crew"], "crew ◆")]), _chip(PALETTE["drone"], "drone ✚"),
-                 _chip(PALETTE["failed"], "failed unit ✕"), _chip(PALETTE["new_fire"], "new fire ★"),
-                 "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>"]
-    elif view == "Realistic":
-        parts = [_chip((255, 140, 30), "flames = burning (taller = more intense)"), _chip((25, 22, 20), "black ground = burned"),
-                 _chip((38, 100, 96), "blue-green = suppressed"), _chip((158, 132, 100), "bare earth = firebreak"),
-                 *([_chip(PALETTE["engine"], "U supplied units")] if supplied else
-                   [_chip(PALETTE["engine"], "E engines"), _chip("#f4f4f4", "C crews")]), _chip("#8a22c4", "D drone"),
-                 "<span style='margin-right:12px'><b>A</b>/<b>B</b> = fires by start time</span>",
-                 _chip(PALETTE["new_fire"], "★ where the new fire started"), "<span style='margin-right:12px'>drag = turn · click, then wheel = zoom · Shift + drag = move</span>"]
-    if view in ("2D", "Realistic"):
-        if overlay:
-            parts.append(_chip(tuple(int(v) for v in ramp(0.8)), f"shading = {overlay}"))
-        return "<div style='font-size:12.5px;line-height:1.9;opacity:0.9'>" + "".join(parts) + "</div>"
+    if view.startswith("Realistic"):
+        parts = [*NATURAL, *([_chip(PALETTE["engine"], "U supplied units")] if supplied else
+                             [_chip(PALETTE["engine"], "E engines"), _chip("#d98200", "C crews")]), _chip("#8a22c4", "D drone"),
+                 _chip("#8a8f96", "✕ failed unit"), _text("<b>A</b>/<b>B</b> = fires by start time"), _chip("#c79a00", "★ where the new fire started"),
+                 _text("drag = turn or move · click, then wheel = zoom" + (" · Shift + drag = move" if view == "Realistic 3D" else ""))]
+        return _line(parts + ([_chip(tuple(int(v) for v in ramp(0.8)), f"purple shading = {overlay}")] if overlay else []))
     glow = "".join(f"<span style='display:inline-block;width:8px;height:11px;background:rgb{tuple(c)}'></span>"
                    for c in PALETTE["burning"])
     parts = [f"<span style='white-space:nowrap;margin-right:12px'>{glow} burning (dark → bright = more intense)</span>",
@@ -107,7 +107,23 @@ def legend_html(overlay=None, view="2D cells", supplied=False):
              "border-top:2px dotted #999;vertical-align:middle'></span> unit trail (last hour)</span>"]
     if overlay:
         parts.append(_chip(tuple(int(v) for v in ramp(0.8)), f"shading = {overlay}"))
-    return "<div style='font-size:12.5px;line-height:1.9;opacity:0.9'>" + "".join(parts) + "</div>"
+    return _line(parts)
+
+
+def blackout_legend(view, real=False):
+    """Legend of the Blackout tab: the estimated fire, the forecast glow and, for CAL01, the real fire's outline."""
+    if view.startswith("Realistic"):
+        parts = [_chip((255, 140, 30), "flames = estimated burning now"), _chip((52, 48, 46), "black ground = estimated burned"),
+                 _chip((242, 40, 150), "pink glow = chance of new fire within 3 steps"), _chip((60, 110, 255), "blue glow = within 6 steps")]
+        if real:
+            parts += [_chip("#ffffff", "white line = REAL edge now"), _chip((255, 115, 199), "pink line = real edge after 3 steps"),
+                      _chip((89, 158, 255), "blue line = real edge after 6 steps")]
+    else:
+        parts = [_chip(PALETTE["burning"][2], "estimated burning now"), _chip(PALETTE["burned"], "estimated burned"),
+                 _chip(tuple(int(v) for v in ramp(0.8)), "shading = chance of new fire within the chosen steps")]
+        if real:
+            parts.append(_chip("#ffffff", "white line = REAL edge at the end of the chosen steps"))
+    return _line(parts)
 
 
 # ---- base map and frames ------------------------------------------------------------------------------

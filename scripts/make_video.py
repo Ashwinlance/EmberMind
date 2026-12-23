@@ -32,9 +32,9 @@ from fireline.realistic import ground, scene_data, scene_js  # noqa: E402
 OUT = Path("reports/video")
 FPS = 24
 CASES = {"long_burn": 72, "steady": 12}          # disruption step per case (hour 12 / hour 2)
-WIDE = dict(x=2, z=-3, tilt=.98, dist=60, turn=-.45)           # cameras: target cell, tilt, distance, direction
-PAIR = dict(x=-9, z=-2, tilt=.86, dist=100, turn=-.15)          # two tall halves need more distance
-PAIR2 = dict(x=-10, z=-1, tilt=.86, dist=100, turn=.08)
+WIDE = dict(x=2, z=-3, tilt=.98, d=60, turn=-.45)           # cameras: target cell, tilt, distance, direction
+PAIR = dict(x=-9, z=-2, tilt=.86, d=100, turn=-.15)          # two tall halves need more distance
+PAIR2 = dict(x=-10, z=-1, tilt=.86, d=100, turn=.08)
 
 
 def data_line(grid):
@@ -81,7 +81,7 @@ def glide(a, b, u):
 
 
 def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, h=720):
-    """-> dict(acts, frames, poster, case, line). `acts` are scenes for scene.js; every video frame says which act,
+    """-> dict(acts, frames, poster, case, line). `acts` are scenes for look_scene.js; every video frame says which act,
     which (fractional) simulation step, which camera and which words. Runs the comparison once."""
     at = CASES[case]
     res = run_comparison(grid, case, seed, Disruption(at_step=at), steps=144, risk=risk, record=True)
@@ -91,9 +91,9 @@ def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, h=720):
     prefix, R = res["prefix_frames"], res["runs"]
     orig, adap, ev, b0 = R["original"]["frames"], R["adapted"]["frames"], R["adapted"]["event"], res["burned_at_disruption"]
     land = ground(grid)
-    acts = [scene_data(land, {"a": prefix}, {"a": "OPTIMISED strategy"}, height=h),
+    acts = [scene_data(land, {"a": prefix}, {"a": "OPTIMISED strategy"}, height=h, inline=True),
             scene_data(land, {"o": orig, "a": adap}, {"o": "ORIGINAL strategy", "a": "ADAPTED strategy"},
-                       ignition=ev["ignition"], height=h, minutes="+{t} min", relative_time=True)]
+                       ignition=ev["ignition"], height=h, minutes="+{t} min", relative_time=True, inline=True)]
     frames, speed = [], .12 if quick else 1
 
     def add(seconds, act, words, steps=(0, 0), cams=(WIDE, WIDE)):
@@ -111,7 +111,7 @@ def storyboard(grid, case="long_burn", seed=0, risk=None, quick=False, h=720):
     head = f"EmberMind · {case} · " + ("12th-hour wind shift" if case == "long_burn" else "wind shift at hour 2")
     first = min(6, len(prefix) - 1)
     r, c = prefix[0]["first"]
-    near = dict(x=c - 31.5, z=r - 31.5, tilt=1.16, dist=21, turn=-1.0)
+    near = dict(x=c - 31.5, z=r - 31.5, tilt=1.16, d=21, turn=-1.0)
     # 1. fire A close up, then fly out; 2. the hours up to the disruption, sped up
     add(4, 0, lambda i: dict(title="EmberMind · Mission 01: The Fireline, Ooty Hacks", sub=f"{clock(prefix[i]['step'])} · fire A burning · {wind(prefix[i])}"),
         (first, first), (near, WIDE))

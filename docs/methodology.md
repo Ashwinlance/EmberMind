@@ -137,23 +137,25 @@ than "original + new forecast" (77 vs 113), so triage and pull-backs trade a lit
 with losing seeds in long_burn (5) and upslope (4); on box A: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
 The 40 runs are the four scenarios where the fire lasts; the two where it is contained in 20–40 min are ties.
 
-## Graphics (`realistic.py`, `paint.py`, `render.py`, `render3d.py`)
-**Realistic view.** The simulation's frames are drawn on a Sentinel-2 photo (22 January 2026, 10 m) laid over the 30 m
-DEM, heights × 1.6. Python sends one byte per cell per step (the state, or the intensity bin while burning), the unit
-positions, the wind and the burned area; the browser only draws them. Flames stand on burning cells only and are
-taller where the cell is more intense; smoke rises from burning cells and drifts with the simulated wind direction
-and speed; burnt cells turn black, suppressed cells blue-green, firebreaks bare earth. Cell edges are softened by less
-than one cell so the ground looks natural. Between two 10-minute steps the picture blends; nothing is computed in
-between. Smoke has no effect on the simulation. Flames, smoke, trees and vehicles are illustrative and not to scale,
-and the view says so. A map without a photo (the organisers', the synthetic one) gets ground painted from its land
-cover, fuel density and moisture; the hills around it are its own hills mirrored outward, labelled as invented. Water and
-digging are drawn only in steps where the simulation treated a cell with that unit.
+## Graphics (`realistic.py`, `render.py`, `render3d.py`)
+**Realistic views.** The simulation's frames are drawn on the map's own heights (× 1.6): from a drone camera (3D) or straight
+from above (2D). The Nilgiris ground uses a Sentinel-2 photo (22 January 2026, 10 m); the organisers' map has no photo, so its
+ground is drawn from their land cover, fuel density and moisture and the view says so. Close-up ground, trees and sky are CC0
+photos and models (Poly Haven) and do not show the real place. Python sends one byte per cell per step (the state, or the
+intensity bin while burning), the unit positions, the wind and the burned area; the browser only draws them. Flames stand on
+burning cells only and are taller where the cell is more intense; smoke rises from burning cells and drifts with the simulated
+wind; burnt cells turn black with ash; **put-out cells are wet, dark blue-grey ground with light steam**; firebreaks are bare
+earth. Edges are softened by less than one cell. Between two 10-minute steps the picture blends; nothing is computed in between.
+Smoke has no effect on the simulation, is drawn thinner in close shots and has an on/off button. Flames, smoke, steam, trees and
+vehicles are illustrative. Land outside the white line is the map's own hills mirrored outward and is labelled as invented.
+Water and digging are drawn only in steps where the simulation treated a cell with that unit. "Exact cells" shows the plain
+squares in both views. Side-by-side maps share one camera and one quality level, so both always look equally good.
 
-**Realistic 2D map.** The same photo or painted ground from above, 12 pixels per cell, with the simulated states painted
-on it. Cell edges wobble by less than 0.4 cell so they look natural; the middle of every cell always shows its own state.
-"Exact cells" shows the plain squares.
+**Blackout glow.** Pink = chance of new fire within 3 steps, blue = within 6 steps, stronger = more likely, only outside the
+area already estimated as burned. For CAL01 a switch draws the outline of the real fire: white at the cutoff, pink after 3
+steps, blue after 6. The outline is read after the forecast is finished; the blind scenarios have no truth and no switch.
 
-**Exact 2D cells and plain 3D view.**
+**2D cells and 3D cells.**
 One palette drives the exact 2D maps, the 3D view, the legend and the video. Burning cells are coloured by intensity (4
 bins of the water still needed, dark orange → yellow); burned is near-black, suppressed turquoise (never water
 blue), firebreaks light grey. Overlays (risk, predicted arrival, radio dead zones, newly at risk) use a purple ramp

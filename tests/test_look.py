@@ -1,22 +1,15 @@
-"""The realistic look (trial page): local, credited, small, labelled, and it never touches the simulation."""
+"""The pictures of the realistic look: local, credited and small; and the single-page version is labelled."""
 import copy
-import re
 
 import numpy as np
-import pytest
 
 from fireline.grid import synthetic_nilgiris
-from fireline.realistic import HERE
+from fireline.realistic import HERE, LOOK, look_files
 from fireline.world import SCENARIOS, World
 from scripts.fetch_look import GROUNDS, SHRUBS, SKY, TREES
-from scripts.look_trial import FILES, LOOK, look_files, page
+from scripts.look_trial import page
 
 GRID = synthetic_nilgiris()
-
-
-@pytest.fixture(scope="module")
-def frames():
-    return World(GRID, next(iter(SCENARIOS)), "baseline", seed=0, steps=8).run(record=True).frames
 
 
 def test_pictures_are_stored_here_small_and_credited():
@@ -28,19 +21,13 @@ def test_pictures_are_stored_here_small_and_credited():
     assert info["models"] == TREES + SHRUBS and set(info["size"]) == set(info["models"]) and len(info["ground_mean"]) == len(GROUNDS)
 
 
-def test_our_scene_code_loads_nothing_from_the_internet():
-    for f in FILES[1:]:
-        code = (HERE / f).read_text(encoding="utf-8")
-        assert not re.search(r"https?://|\bfetch\(|XMLHttpRequest|WebSocket|\bimport\b", code), f
-
-
-def test_page_is_labelled_and_leaves_the_run_unchanged(frames):
+def test_single_page_is_labelled_and_leaves_the_run_unchanged():
+    frames = World(GRID, next(iter(SCENARIOS)), "baseline", seed=0, steps=8).run(record=True).frames
     before = copy.deepcopy(frames)
-    html = page(GRID, frames, "BASELINE", 3)
-    assert "SIMULATED" in html and "illustrative" in html and "Exact cells" in html
+    html = page(GRID, {"r": frames}, {"r": "BASELINE"}, start=3)
+    assert "SIMULATED" in html and "illustrative" in html and "Exact cells" in html and "app/static" not in html
     for a, b in zip(before, frames):
-        assert (np.asarray(a["fire"]) == np.asarray(b["fire"])).all() and a["burned"] == b["burned"]
-        assert str(a["units"]) == str(b["units"])
+        assert (np.asarray(a["fire"]) == np.asarray(b["fire"])).all() and a["burned"] == b["burned"] and str(a["units"]) == str(b["units"])
 
 
 def test_the_edge_value_is_the_same_everywhere():

@@ -257,23 +257,18 @@ def test_app_switches_maps_without_mixing_them(built, monkeypatch, tmp_path):
     assert [m.value for m in at.metric] != first
     at.selectbox(key="map").set_value("organisers").run()
     assert not at.exception and [m.value for m in at.metric] == first
-    check_exact_cells_switch(at)
+    check_views(at)
 
 
-def check_exact_cells_switch(at):
-    """The realistic 2D map and its switch to plain squares (called above: the app is already running there)."""
-    def baseline_map():
-        figs = [json.loads(p.proto.spec) for p in at.get("plotly_chart")]
-        return next(f["data"] for f in figs if f["layout"].get("title", {}).get("text", "").startswith("BASELINE (nearest"))
+def check_views(at):
+    """Every view of the Simulation tab shows the same run (called above: the app is already running there)."""
     numbers = [m.value for m in at.metric]
-    at.radio(key="sim_view").set_value("2D").run()
-    painted = baseline_map()
-    assert not at.exception and painted[0]["source"].startswith("data:image/jpeg") and "fire front" not in [t.get("name") for t in painted]
-    assert any("illustrative" in c.value and "no photo" in c.value for c in at.caption)
-    at.toggle(key="sim_exact").set_value(True).run()
-    exact = baseline_map()
-    assert not at.exception and not exact[0]["source"].startswith("data:image/jpeg") and "fire front" in [t.get("name") for t in exact]
-    assert [m.value for m in at.metric] == numbers                           # the view never changes a number
+    for view in ("Realistic 2D", "3D cells", "2D cells"):
+        at.radio(key="sim_view").set_value(view).run()
+        assert not at.exception and [m.value for m in at.metric] == numbers, view      # the view never changes a number
+    figs = [json.loads(p.proto.spec) for p in at.get("plotly_chart")]
+    cells = next(f["data"] for f in figs if f["layout"].get("title", {}).get("text", "").startswith("BASELINE (nearest"))
+    assert "fire front" in [t.get("name") for t in cells]
 
 
 def test_organisers_files_stay_out_of_git():

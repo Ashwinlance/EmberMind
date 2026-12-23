@@ -15,10 +15,11 @@ from fireline.grid import GridStack
 from fireline.pipeline import MAPS, built_maps, current_grid, grid_path, reports_dir, risk_map
 from fireline.sim import BURNED, BURNING, SUPPRESSED
 from fireline.comms import radio_coverage
-from fireline.paint import PX, jpeg_url, paint_frame
-from fireline.realistic import flat_ground, ground, scene_data, show_scene
+from fireline.blackout_score import NAMES, TUNED
+from fireline.blackout_view import available, glow, moment
+from fireline.realistic import ground, scene_data, show_scene
 from fireline.render import (PALETTE, UNIT_STYLE, arrival_layer, base_rgb, fire_labels, frame_rgb, kpis, layer_for,
-                             legend_html, snapshot, template, trail_xy)
+                             blackout_legend, legend_html, snapshot, template, trail_xy)
 from fireline.render3d import CAMERA_NAMES, animate_3d, terrain_figure, view_3d
 from fireline.strategy import Robust
 from fireline.world import World, scenario_for, scenario_names
@@ -51,12 +52,7 @@ def terrain_3d(g):
 
 @st.cache_resource(hash_funcs=BY_MAP)
 def realistic_ground(g):
-    return ground(g)               # heights + satellite photo (or painted ground), prepared once
-
-
-@st.cache_resource(hash_funcs=BY_MAP)
-def painted_map(g):
-    return flat_ground(g)          # (ground picture of the realistic 2D map, its label)
+    return ground(g)               # heights, land cover and satellite photo (if this map has one), prepared once
 
 
 map_name = st.sidebar.selectbox("Map", built_maps(), format_func=MAPS.get, key="map",
@@ -75,26 +71,29 @@ def show(container, fig, **kw):
     container.plotly_chart(fig, theme=None, **{"width": "stretch", **kw})
 
 
-def view_controls(key, play=True):
-    """View switch -> (view, camera, height exaggeration, play in the browser). The last three are for "3D" only:
-    "Realistic" has its own Play, time slider and cameras inside the picture. "2D" is the realistic flat map,
-    "2D cells" the plain one with exact squares."""
-    v = st.columns([1.5, 1.1, 1.7, 1.1])
-    view = v[0].radio("View", ["Realistic", "3D", "2D"], horizontal=True, key=f"{key}_view",
-                      help="Same simulation in every view. Realistic: the terrain with a satellite photo, or painted "
-                           "from the land cover where there is no photo. 2D: the same ground from above, with a switch "
-                           "to plain colours and exact cells. 3D: plain colours, exact cells.")
-    if view == "2D" and v[2].toggle("Exact cells", key=f"{key}_exact",
-                                    help="Show the plain 100 m squares the simulation computes, without photo, "
-                                         "smoke or rough edges"):
-        view = "2D cells"
-    if view != "3D":
+VIEWS = ["Realistic 3D", "Realistic 2D", "3D cells", "2D cells"]
+
+
+def view_controls(key, play=True, views=VIEWS):
+    """View switch -> (view, camera, height exaggeration, play in the browser). The last three are for "3D cells" only:
+    the realistic views have their own Play, time slider, cameras, Smoke and "Exact cells" buttons inside the picture."""
+    v = st.columns([1.9, 1.1, 1.4, 1.1])
+    view = v[0].radio("View", views, horizontal=True, key=f"{key}_view",
+                      help="Same simulation in every view. Realistic 3D: like drone footage. Realistic 2D: like a satellite "
+                           "photo. Both have an \"Exact cells\" button. The two cells views use plain colours and also "
+                           "show values when you point at them.")
+    if view != "3D cells":
         return view, "oblique", 2.5, False
     cam = v[1].selectbox("Camera", CAMERA_NAMES, key=f"{key}_cam")
     exag = v[2].slider("3D height exaggeration", 1.0, 4.0, 2.5, 0.5, key=f"{key}_exag")
     anim = v[3].toggle("▶ Play in the browser", key=f"{key}_anim",
                        help="All steps are sent once; Play/Pause and the slider run in your browser") if play else False
     return view, cam, exag, anim
+
+
+def realistic(key, view, runs, titles, layer=None, ignition=None, **kw):
+    """The realistic picture of one to three runs, side by side."""
+    show_scene(scene_data(realistic_ground(grid), runs, titles, layer, ignition, flat=view == "Realistic 2D", **kw), key=key)
 
 
 @st.cache_resource(hash_funcs=BY_MAP)
@@ -128,9 +127,6 @@ def line_fig(df, x_label, y_label, title=None, height=300):
 
 def legend(container, overlay, view):
     container.markdown(legend_html(overlay, view, supplied=bool(grid.units)), unsafe_allow_html=True)
-    if view == "2D":
-        container.caption(f"SIMULATED fire on 100 m cells · {painted_map(grid)[1]} · smoke and rough edges are illustrative, "
-                          "\"Exact cells\" shows the squares")
 
 
 def kpi_header(fr, ref=None, ref_name=""):
@@ -199,15 +195,23 @@ def simulate_fog(grid, scn_json, mode, seed, steps):
     return w.frames, pd.DataFrame(w.history), w.burned_ha()
 
 
-def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=None, natural=False):
-    """The map from above. `natural`: the realistic picture (12 pixels per cell) instead of one plain square per cell."""
-    if natural:
-        fig = go.Figure(go.Image(source=jpeg_url(paint_frame(painted_map(grid)[0], fr, layer_for(layer, fr))), hoverinfo="skip",
-                                 x0=(1 / PX - 1) / 2, y0=(1 / PX - 1) / 2, dx=1 / PX, dy=1 / PX))       # cell (0, 0) stays at x = y = 0
-    else:
-        fig = px.imshow(frame_rgb(BASE, fr["fire"], layer_for(layer, fr), heat=fr.get("heat")))
+def belief_frame(fr):
+    """What the planner thinks, as a picture without flames: it cannot see the fire, only a chance for every cell."""
+    seen = [dict(u, act=None) for u in fr["units"]] + [dict(id="D1", kind="drone", pos=fr["drone"])]
+    return dict({k: v for k, v in fr.items() if k != "first"}, fire=np.where(grid.burnable, 0, 4), burned=int((fr["belief"] > 0.5).sum()),
+                units=seen, signs=[(*t[:2], f"tower {i + 1}") for i, t in enumerate(fr["towers"])], shows_belief=True)
+
+
+@st.cache_data(show_spinner="Forecasting from the packets that had arrived...", hash_funcs=BY_MAP)
+def blackout_moment(grid, scenario, cutoff):
+    return moment(grid, scenario, cutoff)
+
+
+def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=None):
+    """The map from above, one plain square per cell."""
+    fig = px.imshow(frame_rgb(BASE, fr["fire"], layer_for(layer, fr), heat=fr.get("heat")))
     burnt = np.isin(fr["fire"], (BURNING, BURNED, SUPPRESSED)).astype(float)
-    if burnt.any() and not natural:                # fire-front outline: the edge of the burnt area
+    if burnt.any():                # fire-front outline: the edge of the burnt area
         fig.add_trace(go.Contour(z=burnt, contours=dict(start=0.5, end=0.5, size=1, coloring="none"),
                                  line=dict(color=PALETTE["front"], width=2, smoothing=0), showscale=False, hoverinfo="skip",
                                  name="fire front"))
@@ -245,9 +249,9 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=No
     return fig
 
 
-tabs = st.tabs(["Simulation", "Command", "⚡ Wind shift (12th hour)", "Fog of war", "Results", "Model", "Data",
+tabs = st.tabs(["Simulation", "Command", "⚡ Wind shift (12th hour)", "Fog of war", "Blackout", "Results", "Model", "Data",
                 "Replay"])
-TAB_SIM, TAB_CMD, TAB_WS, TAB_FOG, TAB_RES, TAB_MODEL, TAB_DATA, TAB_REPLAY = tabs
+TAB_SIM, TAB_CMD, TAB_WS, TAB_FOG, TAB_BLACK, TAB_RES, TAB_MODEL, TAB_DATA, TAB_REPLAY = tabs
 
 # ---------------- Simulation ----------------
 with TAB_SIM:
@@ -272,9 +276,8 @@ with TAB_SIM:
         b, o = fb[min(i, len(fb) - 1)], fo[min(i, len(fo) - 1)]
         with ph.container():
             kpi_header(o, b, "baseline")
-            if view == "Realistic":
-                show_scene(scene_data(realistic_ground(grid), {"baseline": fb, "optimised": fo}, TTL, lay, start=i,
-                                      replay=time.time() if play else None), key="sim_scene")
+            if view.startswith("Realistic"):
+                realistic("sim_scene", view, {"baseline": fb, "optimised": fo}, TTL, lay, start=i, replay=time.time() if play else None)
                 st.caption("The picture plays by itself and shows its own time and burned area. The figures around "
                            "it follow the Step slider; moving that slider also moves the picture.")
             elif anim:
@@ -286,8 +289,8 @@ with TAB_SIM:
                 c1, c2 = st.columns(2)
                 for col, fr_, ttl, kk in ((c1, b, TTL["baseline"], "b"), (c2, o, TTL["optimised"], "o")):
                     show(col, view_3d(terrain_3d(grid), grid, fr_, lay, title=f"{ttl.split(' (')[0]} · t={fr_['step'] * 10} min",
-                                      exaggeration=exag, cam=cam) if view == "3D" else map_fig(fr_, lay, ttl, natural=view == "2D"),
-                         key=f"{kk}3d{cam}" if view == "3D" and not play else f"{kk}{i}{time.time()}")
+                                      exaggeration=exag, cam=cam) if view == "3D cells" else map_fig(fr_, lay, ttl),
+                         key=f"{kk}3d{cam}" if view == "3D cells" and not play else f"{kk}{i}{time.time()}")
             legend(st, lay_txt, view)
             c1, c2 = st.columns(2)
             c2.markdown("**Latest decisions (why each unit was assigned):**")
@@ -298,7 +301,7 @@ with TAB_SIM:
                                             cooldown=u["cooldown"]) for u in o["units"]]), hide_index=True,
                          height=250)
 
-    if play and view != "Realistic" and not anim:
+    if play and not view.startswith("Realistic") and not anim:
         for i in range(0, n, 2):
             draw(i); time.sleep(0.15)
     else:
@@ -355,17 +358,16 @@ with TAB_CMD:
         view, cam, exag, _ = view_controls("cmd", play=False)
         lay, lay_txt = pick_layer(st, "cmd_layer", ["predicted arrival (next 3 h)", "fire risk ranking (model / rule index)",
                                                     "radio dead zones", "none"])
-    if view == "Realistic":
+    if view.startswith("Realistic"):
         with c1:
-            show_scene(scene_data(realistic_ground(grid), {"incident": [fr]}, {"incident": "INCIDENT"}, lay, ign,
-                                  live=str(id(cw))), key="cmd_scene")
-    elif view == "3D":
+            realistic("cmd_scene", view, {"incident": [fr]}, {"incident": "INCIDENT"}, lay, ign, live=str(id(cw)))
+    elif view == "3D cells":
         show(c1, view_3d(terrain_3d(grid), grid, fr, lay, ign, title=f"INCIDENT · t={fr['step'] * 10} min",
                          exaggeration=exag, cam=cam), key=f"cmd3d{cam}")
     else:
         show(c1, map_fig(fr, lay, "INCIDENT",
                          extra_pts=[("new fire", [ign], "star", PALETTE["new_fire"])] if ign else None,
-                         labels=fire_labels(fr, ign) if ign else None, natural=view == "2D"), key=f"cmd{cw.state.step}{len(evs)}")
+                         labels=fire_labels(fr, ign) if ign else None), key=f"cmd{cw.state.step}{len(evs)}")
     legend(c1, lay_txt, view)
     if evs:
         e = evs[-1]
@@ -476,24 +478,23 @@ with TAB_WS:
     st.markdown(f"**ADAPTED** at +{j * 10} min after the disruption")
     kpi_header(fa_, fo_, "original")
     frs = {k: R[k]["frames"][min(j, len(R[k]["frames"]) - 1)] for k in names}
-    if view == "Realistic":
-        show_scene(scene_data(realistic_ground(grid), {k: R[k]["frames"] for k in names}, titles, lay, ev["ignition"],
-                              start=j, minutes="+{t} min", relative_time=True), key="ws_scene")
+    if view.startswith("Realistic"):
+        realistic("ws_scene", view, {k: R[k]["frames"] for k in names}, titles, lay, ev["ignition"], start=j, minutes="+{t} min",
+                  relative_time=True)
         st.caption("The picture plays by itself; the figures around it follow the Steps slider.")
     elif anim:                         # one figure, the runs side by side, stepping together in the browser
         show(st, animate_3d(terrain_3d(grid), grid, {k: R[k]["frames"] for k in names}, titles=titles, layer=lay,
                             ignition=ev["ignition"], exaggeration=exag, cam=cam,
                             label=lambda t: f"+{t * 10} min"), key=f"wsanim{cam}{exag}{len(names)}")
-    for col, k in zip(st.columns(len(names)), names) if view != "Realistic" and not anim else []:
+    for col, k in zip(st.columns(len(names)), names) if not view.startswith("Realistic") and not anim else []:
         fr = frs[k]
-        if view == "3D":
+        if view == "3D cells":
             wx = fr["weather"]
             show(col, view_3d(terrain_3d(grid), grid, fr, lay, ev["ignition"], exaggeration=exag, cam=cam,
                               title=f"{titles[k]} · +{j * 10} min · wind {wx['wind_speed']:.0f} m/s from "
                                     f"{wx['wind_from']:.0f}°"), key=f"ws3d{k}{cam}")
         else:
-            show(col, map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr, ev["ignition"]),
-                              natural=view == "2D"),
+            show(col, map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr, ev["ignition"])),
                  key=f"ws{k}{j}{at}")
     legend(st, lay_txt, view)
     for col, k in zip(st.columns(len(names)), names):
@@ -540,13 +541,22 @@ with TAB_FOG:
     frames, hist, burned = simulate_fog(grid, json.dumps(scenario), mode, int(seed), fsteps)
     j = st.slider("Step ", 0, len(frames) - 1, len(frames) - 1, key="fstep")
     fr = frames[j]
-    c1, c2 = st.columns(2)
-    show(c1, map_fig(fr, None, "TRUTH (hidden from the planner)"))
-    if "belief" in fr:
-        extra = [("drone", [fr["drone"]], *UNIT_STYLE["drone"]), ("towers", fr["towers"], "diamond", PALETTE["tower"])]
-        bf = dict(fr, fire=np.where(fr["belief"] > 0.5, 1, np.where(grid.burnable, 0, 4)))
-        show(c2, map_fig(bf, fr["belief"], "BELIEF (what EmberMind thinks; shading = P(burned))", extra_pts=extra))
-        c2.caption(fr["drone_reason"])
+    fog = "belief" in fr
+    view, *_ = view_controls("fog", play=False, views=["Realistic 3D", "Realistic 2D", "2D cells"])
+    if view.startswith("Realistic"):
+        runs = {"truth": frames, **({"belief": [belief_frame(f) for f in frames]} if fog else {})}
+        realistic("fog_scene", view, runs, dict(truth="TRUTH (hidden from the planner)", belief="BELIEF (chance that a cell has burned)"),
+                  (lambda f: f["belief"] if f.get("shows_belief") else None) if fog else None, start=j)
+        legend(st, "EmberMind's belief: chance that a cell has burned (right map, no flames: it cannot see them)" if fog else None, view)
+    else:
+        c1, c2 = st.columns(2)
+        show(c1, map_fig(fr, None, "TRUTH (hidden from the planner)"))
+        if fog:
+            extra = [("drone", [fr["drone"]], *UNIT_STYLE["drone"]), ("towers", fr["towers"], "diamond", PALETTE["tower"])]
+            bf = dict(fr, fire=np.where(fr["belief"] > 0.5, 1, np.where(grid.burnable, 0, 4)))
+            show(c2, map_fig(bf, fr["belief"], "BELIEF (what EmberMind thinks; shading = P(burned))", extra_pts=extra))
+    if fog:
+        st.caption(fr["drone_reason"])
         e = fr["estimate"]
         m1, m2, m3 = st.columns(3)
         m1.metric("Estimated spread multiplier", f"{e['ros_mult']:.2f}", f"truth {fr['truth_params']['ros_mult']}")
@@ -560,7 +570,45 @@ with TAB_FOG:
         show(g2, line_fig(h[["iou"]].rename(columns={"iou": "overlap"}), "step (10 min)", "IoU",
                           "Belief vs true fire (overlap)"))
     else:
-        c2.info("Perfect-information mode: the planner sees the truth. Use it as the upper bound.")
+        st.info("Perfect-information mode: the planner sees the truth. Use it as the upper bound.")
+
+# ---------------- Blackout ----------------
+with TAB_BLACK:
+    cases = available() if grid.spread and map_name == "organisers" else {}
+    if not cases:
+        st.info("The Blackout packets belong to the organisers' map. Choose that map in the sidebar; their files must be on this computer.")
+    else:
+        st.markdown("Contact is lost: only late, noisy packets arrive. EmberMind estimates where the fire is **at the cutoff** and which "
+                    "cells it reaches in the next **3 and 6 steps** (30 and 60 min). It uses only packets that had arrived by the cutoff.")
+        c1, c2, c3 = st.columns([1, 1.6, 1.4])
+        case = c1.selectbox("Scenario", list(cases), key="bo_case")
+        cut = c2.radio("Cutoff (step)", cases[case], index=len(cases[case]) - 1, horizontal=True, key="bo_cut")
+        ahead = c3.radio("Forecast glow", ["+3 and +6 steps", "+3 steps", "+6 steps", "off"], horizontal=True, key="bo_ahead")
+        hs = {"+3 and +6 steps": (3, 6), "+3 steps": (3,), "+6 steps": (6,), "off": ()}[ahead]
+        bm = blackout_moment(grid, case, int(cut))
+        real = bm["real"] is not None and st.toggle("Show real fire", key="bo_real", help="Draws the outline of the real CAL01 fire "
+                                                    "over the forecast. The forecast never sees it.")
+        if bm["real"] is None:
+            st.caption(f"{case} is a blind scenario: the real fire is not known, so there is nothing to compare with and no accuracy to report.")
+        view, *_ = view_controls("bo", play=False, views=["Realistic 2D", "Realistic 3D", "2D cells"])
+        name = f"{case} · estimate at step {cut}"
+        if view.startswith("Realistic"):
+            realistic("bo_scene", view, {"blackout": [bm["frame"]]}, {"blackout": name}, minutes="t={t} min", glow=glow(bm, hs), real_fire=real)
+        else:
+            chance = np.max([bm["chance"][f"new_affected_{h}"] for h in hs], 0) if hs else None
+            fig = map_fig(bm["frame"], chance, name)
+            if real:
+                hit = bm["real"]["affected_now"] | np.any([bm["real"][f"new_affected_{h}"] for h in hs], 0) if hs else bm["real"]["affected_now"]
+                fig.add_trace(go.Contour(z=hit.astype(float), contours=dict(start=0.5, end=0.5, size=1, coloring="none"), showscale=False,
+                                         line=dict(color="white", width=2, smoothing=0), hoverinfo="skip", name="real fire"))
+            show(st, fig, key="bo_cells")
+        st.markdown(blackout_legend(view, real), unsafe_allow_html=True)
+        if real:
+            st.dataframe(pd.DataFrame([dict(answer=NAMES[k], forecast_cells=v["cells"], real_cells=v["real_cells"], F1=round(v["f1"], 2),
+                                            Brier=round(v["brier"], 4)) for k, v in bm["scores"].items()]), hide_index=True, width="stretch")
+            st.caption(f"Cutoff {cut} was {'used to tune the settings, so its score flatters us' if cut in TUNED else 'held out while tuning'}. One "
+                       "seed of one fire; the report (reports/organisers/blackout.md) has 5 seeds and the baselines, including the "
+                       "simple growing ring that is slightly better on F1 for new cells.")
 
 # ---------------- Results ----------------
 with TAB_RES:

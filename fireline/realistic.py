@@ -1,42 +1,38 @@
-"""Realistic 3D view: hands the simulation's own frames to the three.js scene in `scene3d/scene.js` (offline).
+"""Realistic views: hands the simulation's own frames to the drawing code in `scene3d/` (three.js, offline).
 
-This file only packs data; scene.js only draws it. Nothing here feeds back into the simulation.
-    ground(grid)        heights every 33 m + satellite photo of the box, and a coarser ring of land around it.
-                        Without a photo of this map (the organisers' data, the synthetic grid): the grid itself,
-                        painted (paint.py), with invented hills around it that the view labels as invented.
+This file only packs data; the browser only draws it. Nothing here feeds back into the simulation.
+    ground(grid)        heights + satellite photo of the box. Without a photo of this map (the organisers' data, the
+                        synthetic grid) the ground is drawn from the land cover, and the view says so
     run_data(...)       one byte per cell per step (fire state, or intensity while burning) + units + labels
-    scene_data(...)     everything for one view: ground, 1-3 runs side by side, optional colour layer
+    scene_data(...)     everything for one view: ground, 1-3 runs side by side, optional colour layer or forecast glow
     show_scene(...)     puts the view in the Streamlit page
 """
 from __future__ import annotations
 
 import base64
 import hashlib
-import io
 import json
 import zlib
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
-from scipy.ndimage import gaussian_filter, map_coordinates, zoom
+from scipy.ndimage import map_coordinates, zoom
 
 from .geo import H, W, bounds, load_area
 from .grid import NONE
-from .paint import flat_map, hills_around, jpeg, jpeg_url, painted_ground
 from .render import fire_labels, heat_bin, layer_for
 from .sim import BURNING
 
 HERE = Path(__file__).with_name("scene3d")
-SCENE_FILES = ("textures.js", "shaders.js", "scene.js")
+SCENE_FILES = ("textures.js", "units3d.js", "drone_shaders.js", "drone.js", "look_scene.js")
+LOOK = Path(__file__).resolve().parents[1] / "static" / "look"      # small CC0 pictures, credits in CREDITS.md
 OPEN = Path("data/raw/open")
 DEM, LANDCOVER = "Copernicus_DSM_10_*.tif", "ESA_WorldCover_*.tif"
-PAINTED = "ground painted from the land-cover map, no photo"
-EXAGGERATION = 1.6                   # heights are drawn 1.6 x taller; written under every view
+PAINTED = "ground drawn from the land-cover map, no photo of the place"
 BURNING0 = 10                        # code of a burning cell = 10 + intensity bin 0..3; other states keep their number
-NOTE = ("fire is computed on 100 m cells · flames, smoke, trees and vehicles are illustrative, not to scale · "
-        "{photo} · heights ×{ex:g}")
+NOTE = ("fire is computed on 100 m cells · land, plants, flames, smoke, steam and vehicles are illustrative, vehicles 1.6 x real size · "
+        "{photo} · land outside the white line is invented · CC0 photos and tree models: Poly Haven")
 
 
 def _b64(raw: bytes) -> str:
@@ -99,43 +95,32 @@ def photo_of(grid, folder=OPEN):
     return (Path(folder) / "satellite_box.jpg").read_bytes(), f"photo: Sentinel-2, {info['date']}", near
 
 
-def flat_ground(grid, folder=OPEN):
-    """(ground picture of the realistic 2D map, its label)"""
-    own = photo_of(grid, folder)
-    return (flat_map(grid, Image.open(io.BytesIO(own[0]))), own[1]) if own else (flat_map(grid), PAINTED)
-
-
 def ground(grid, folder=OPEN):
     """Terrain for the scene. `real` says whether the photo and the DEM are used."""
-    own, box, far = photo_of(grid, folder), list(bounds(load_area())), None
-    water = zoom(np.asarray(grid.water, float), 5, order=1) * 255
+    own = photo_of(grid, folder)
     if own:
         raw, label, near = own
-        water = water_mask(box, folder)
-        ring = Path(folder) / "satellite_around.jpg"
-        if ring.exists():                                                # 3 x 3 boxes of land around ours, for the horizon
-            w, s, e, n = box
-            z = dem_heights([w - (e - w), s - (n - s), e + (e - w), n + (n - s)], 193, folder)
-            far = dict(n=193, heights=_pack(np.round((z - z.min()) * 10).astype("<u2")), photo=jpeg_url(ring.read_bytes()),
-                       offset=round(float(near.min() - z.min()), 1))
+        water, photo = water_mask(list(bounds(load_area())), folder), "data:image/jpeg;base64," + _b64(raw)
     else:
         r = np.linspace(-.5, H - .5, 129)
         near = map_coordinates(np.asarray(grid.elevation, float), np.meshgrid(r, r, indexing="ij"), order=3, mode="reflect")
-        rgb = painted_ground(grid)
-        raw, label = jpeg(rgb), PAINTED + " · hills outside the white line are invented"
-        z = hills_around(grid, 193)
-        small = np.asarray(Image.fromarray(rgb.astype(np.uint8)).resize((256, 256), Image.LANCZOS))
-        wide = np.pad(small, ((256, 256), (256, 256), (0, 0)), mode="symmetric")
-        wide = gaussian_filter(wide.astype(float), (1.6, 1.6, 0))
-        far = dict(n=193, heights=_pack(np.round((z - z.min()) * 10).astype("<u2")), photo=jpeg_url(jpeg(wide, 80)),
-                   offset=round(float(near.min() - z.min()), 1), invented=True)
+        water, photo, label = zoom(np.asarray(grid.water, float), 5, order=1) * 255, None, PAINTED
     veg = np.where(np.asarray(grid.water), NONE, grid.veg).astype(np.uint8)
     density = (np.clip(np.asarray(grid.density, float), 0, 1) * 255).astype(np.uint8)      # more fuel = more plants
-    d = dict(n=near.shape[0], heights=_pack(np.round((near - near.min()) * 10).astype("<u2")), exaggeration=EXAGGERATION,
-             photo=jpeg_url(raw), veg=_b64(veg.tobytes()), density=_b64(density.tobytes()),
-             water=_pack(np.asarray(water).astype(np.uint8)), around=far, label=label, real=bool(own))
+    d = dict(n=near.shape[0], heights=_pack(np.round((near - near.min()) * 10).astype("<u2")), photo=photo, veg=_b64(veg.tobytes()),
+             density=_b64(density.tobytes()), water=_pack(np.asarray(water).astype(np.uint8)), label=label, real=bool(own))
     d["id"] = hashlib.md5(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12]
     return d
+
+
+@lru_cache(maxsize=2)
+def look_files(inline=False):
+    """The baked pictures: addresses on this computer's own Streamlit server, or (inline) the pictures themselves for a
+    page that must work as a single file."""
+    kind = dict(jpg="jpeg", webp="webp")
+    pics = [p for p in sorted(LOOK.iterdir()) if p.suffix[1:] in kind]
+    d = {p.name: f"data:image/{kind[p.suffix[1:]]};base64,{_b64(p.read_bytes())}" if inline else f"app/static/look/{p.name}" for p in pics}
+    return dict(d, info=json.loads((LOOK / "look.json").read_text(encoding="utf-8")))
 
 
 # ---- the runs --------------------------------------------------------------------------------------------
@@ -152,8 +137,9 @@ def _act(u):
     return [1 if a[0] == "suppress" and u["kind"] != "crew" else 2, a[1], a[2]] if a else 0
 
 
-def run_data(frames, title, layer=None, ignition=None, star=True, relative_time=False):
-    """One run. Layers follow the 2D/3D rule: an array, None, or a function of the frame (predicted arrival)."""
+def run_data(frames, title, layer=None, ignition=None, star=True, relative_time=False, glow=None):
+    """One run. Layers follow the 2D/3D rule: an array, None, or a function of the frame (predicted arrival).
+    `glow` = three 0-1 maps for the Blackout view: chance at +3 steps, chance at +6 steps, real fire (see blackout_view)."""
     steps = []
     for i, fr in enumerate(frames):
         wx = fr["weather"]
@@ -162,7 +148,8 @@ def run_data(frames, title, layer=None, ignition=None, star=True, relative_time=
                           wind=[round(float(wx["wind_speed"]), 1), round(float(wx["wind_from"]), 1)],
                           units=[[u["id"], u["kind"], round(float(u["pos"][0]), 2), round(float(u["pos"][1]), 2),
                                   int(bool(u.get("failed"))), _act(u)] for u in fr["units"]],
-                          labels=[[round(r, 1), round(c, 1), name] for r, c, name in fire_labels(fr, ignition)]))
+                          labels=[[round(r, 1), round(c, 1), name] for r, c, name in (fire_labels(fr, ignition) if "first" in fr else [])] +
+                                 [[int(r), int(c), name, "tower"] for r, c, name in fr.get("signs", [])]))
     layers = None
     if layer is not None:
         maps = [layer_for(layer, fr) for fr in (frames if callable(layer) else frames[:1])]
@@ -171,18 +158,20 @@ def run_data(frames, title, layer=None, ignition=None, star=True, relative_time=
             layers = _pack(np.stack([np.round(np.clip(np.nan_to_num(blank if m is None else np.asarray(m, float)), 0, 1) * 255)
                                      for m in maps]).astype(np.uint8))
     return dict(title=title, codes=_pack(np.stack([cell_bytes(f["fire"], f.get("heat")) for f in frames])), steps=steps,
-                layers=layers, star=[int(v) for v in ignition] if ignition else None)
+                layers=layers, glow=None if glow is None else _pack((np.clip(np.stack(glow), 0, 1) * 255).astype(np.uint8)), star=[int(v) for v in ignition] if ignition else None)
 
 
-def scene_data(land, runs, titles, layer=None, ignition=None, start=0, height=520, minutes="t={t} min", live=None,
-               relative_time=False, replay=None):
-    """Everything scene.js needs. `runs` = {name: [snapshot, ...]}; `live` marks an incident that grows step by step,
-    so the view glides from the old state to the new one instead of starting again; a new `replay` value restarts it."""
-    rs = [run_data(fr, titles[k], layer, ignition, relative_time=relative_time) for k, fr in runs.items()]
+def scene_data(land, runs, titles, layer=None, ignition=None, start=0, height=560, minutes="t={t} min", live=None,
+               relative_time=False, replay=None, flat=False, glow=None, real_fire=False, inline=False):
+    """Everything the browser needs. `runs` = {name: [snapshot, ...]}; `flat` = satellite view (2D), else drone view (3D);
+    `live` marks an incident that grows step by step, so the view glides from the old state to the new one instead of
+    starting again; a new `replay` value restarts it; `real_fire` shows the outline of the true fire (Blackout, CAL01).
+    With a glow the smoke starts switched off, because it would hide the forecast."""
+    rs = [run_data(fr, titles[k], layer, ignition, relative_time=relative_time, glow=glow) for k, fr in runs.items()]
     runs_id = hashlib.md5(json.dumps([[r["codes"], r["steps"]] for r in rs]).encode()).hexdigest()[:12]
-    full = hashlib.md5((runs_id + str([r["layers"] for r in rs])).encode()).hexdigest()[:12]
-    return dict(ground=land, runs=rs, runs_id=runs_id, id=full, start=int(start), height=int(height), minutes=minutes,
-                live=live, replay=replay, note=NOTE.format(photo=land["label"], ex=land["exaggeration"]))
+    full = hashlib.md5((runs_id + str([[r["title"], r["layers"], r["glow"]] for r in rs])).encode()).hexdigest()[:12]
+    return dict(ground=land, runs=rs, runs_id=runs_id, id=full, start=int(start), height=int(height), minutes=minutes, flat=flat,
+                live=live, replay=replay, real_fire=real_fire, glow_view=glow is not None, look=look_files(inline), note=NOTE.format(photo=land["label"]))
 
 
 # ---- the page --------------------------------------------------------------------------------------------

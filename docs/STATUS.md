@@ -7,8 +7,9 @@ this real-terrain grid, 10 seeds, unless marked. The synthetic-grid reports are 
 **22 Dec: the organisers' data arrived and is now the default map** (phase 1 of 4, see `ROADMAP.md`). The results table
 below is still the second map, Nilgiris open data; its reports moved to `reports/nilgiris/`.
 
-**23 Dec: realistic look, trial only.** One burning moment as drone and satellite view (`python scripts/look_trial.py`). Drawing only:
-36 of 36 old runs replay exactly. The app's tabs still use the old look until Lance says OK.
+**23 Dec: the realistic look is in every map tab** (Simulation, Command, Wind shift, Fog of war, and the new Blackout tab), with
+Lance's six fixes: put-out ground, medium shot, smoke button, equal quality side by side, loading screen, forecast glow.
+Drawing only: 36 of 36 old runs replay exactly. **Graphics are now FROZEN: only bug fixes.**
 
 ## Organisers' map (phase 1, done)
 | What | Evidence |
@@ -48,14 +49,14 @@ Scored on CAL01 only, one fire, mean of 5 seeds (`reports/organisers/blackout.md
 | Multi-fire triage: fires = connected burnt areas; every dangerous fire gets its best-placed unit | `strategy.py` | test; ablation in wind_shift.md |
 | Weather-aware rule risk index (windward slopes × fire-danger factor) | `grid.py` | test |
 | **Graphics**: 3D terrain (per-cell colours, units, trails, fires A/B, wind cone), camera presets, in-browser Play, colour layers (risk, predicted arrival, radio dead zones, newly at risk), one palette for 2D/3D/legend/video, light/dark templates, KPI header, fire-front outline, Results bars | `render.py`, `render3d.py`, `app.py` | `tests/test_render.py` (13); animation < 3 MB |
-| **Realistic view** (default in Simulation, Command, Wind shift): Sentinel-2 photo of 22 Jan 2026 (10 m) on the 30 m DEM, sun and haze, lake from the 10 m land cover, animated flames, smoke drifting with the simulated wind, black burnt ground, blue-green suppressed ground, trees, vehicles, 1–3 runs side by side with own Play, time slider and cameras. Only drawn: fire, units, wind and numbers are the simulation's own frames. Flames, smoke, trees and vehicles are illustrative, not to scale | `realistic.py`, `scene3d/scene.js`, three.js 0.159 (MIT) | `tests/test_realistic.py` (11); ~600 kB per view |
-| **Graphics upgrade** (23 Dec, both maps): close-up ground, trees by land cover and fuel density, sky and shadows, sparks, water drawn only where a unit works, Quality button (Auto / High / Fast), realistic 2D map with an "Exact cells" switch. The organisers' ground is painted (no photo); the hills around it are invented and labelled | `paint.py`, `scene3d/textures.js`, `shaders.js`, `scene.js` | `specs/09_graphics_upgrade.md` (speed, tests); `tests/test_paint.py` (9) |
+| **Realistic views** (default in every map tab): drone 3D and satellite 2D of the same scene; photo textures and tree models (CC0), flames, smoke (on/off), wet put-out ground with steam, black burnt ground, vehicles, 1–3 runs side by side with Play, time slider, Close / Medium / Wide / Unit / Orbit cameras, Exact cells, Quality Auto / High / Fast. Only drawn: fire, units, wind and numbers are the simulation's own frames. The organisers' ground has no photo and says so | `realistic.py`, `scene3d/`, `static/look/` (10 MB), three.js 0.159 (MIT) | `tests/test_realistic.py`, `tests/test_look.py` |
+| **Blackout tab**: estimate at the cutoff, +3/+6 forecast as a glow, real fire outline for CAL01 only | `blackout_view.py` | `tests/test_blackout_view.py` (4) |
 | Backup video: 39 s MP4 of the long_burn run on box A in the Realistic view (fly-out from fire A, hours 0–12, disruption, original and adapted side by side, end card) | `scripts/make_video.py` | `reports/video/long_burn_wind_shift.mp4` + `poster.png`; `tests/test_video.py` |
 
 ## Not built
 - Data setup tab and Comms tab (tasks 2 and 3): skipped. keys.env + scripts and `reports/comms.md` +
   `reports/comms_demo/` cover them; the radio dead-zone layer shows part of the Comms tab's map.
-- Blackout forecasts from the sensor packets (phase 2) and the experiments on the organisers' map (phase 3).
+- The experiments on the organisers' map (phase 3).
 
 ## Final check (22 Dec, Wi-Fi off, unzipped package, clean Python environment)
 - 34 of 34 UI checks passed: every tab, Realistic, 2D and 3D, every colour layer, Play, Disrupt now, Replay. The page

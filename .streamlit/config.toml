@@ -5,3 +5,5 @@ gatherUsageStats = false
 # Start straight away: without this, Streamlit's first run stops and asks for an email address.
 [server]
 showEmailPrompt = false
+# The realistic views load their small pictures from static/look/ on this computer.
+enableStaticServing = true
