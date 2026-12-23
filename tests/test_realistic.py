@@ -13,7 +13,7 @@ from fireline.disrupt import Disruption, apply as disrupt_apply
 from fireline.geo import H, W, bounds, load_area
 from fireline.grid import synthetic_nilgiris
 from fireline.render import arrival_layer, fire_labels
-from fireline.sim import BURNED, BURNING, SUPPRESSED
+from fireline.sim import BURNED, BURNING, SUPPRESSED, UNBURNED
 from fireline.world import World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +49,26 @@ def test_numbers_units_and_wind_are_the_simulated_ones(frames):
         assert all(abs(u[2] - v["pos"][0]) < .01 and abs(u[3] - v["pos"][1]) < .01 for u, v in zip(s["units"], fr["units"]))
 
 
+def test_water_and_digging_are_drawn_only_where_a_unit_really_works(frames):
+    steps, water, dug = R.run_data(frames, "x")["steps"], 0, 0
+    for i, s in enumerate(steps):
+        for u, v in zip(s["units"], frames[i]["units"]):
+            if not u[5]:
+                continue
+            kind, r, c = u[5]
+            assert not v.get("failed") and max(abs(r - v["pos"][0]), abs(c - v["pos"][1])) <= 2.5      # within reach of the unit
+            if v["act"][0] == "suppress":
+                water += kind == 1; assert frames[i - 1]["fire"][r, c] == BURNING                      # it was burning before the step
+            else:
+                dug += 1; assert kind == 2 and frames[i - 1]["fire"][r, c] == UNBURNED
+    assert water > 5 and not any(u[5] for u in steps[0]["units"])
+
+
+def test_recording_pictures_does_not_change_the_simulation(frames):
+    w = World(GRID, "steady", "optimised", seed=0, steps=24).run()
+    assert w.burned_ha() == frames[-1]["burned"] and (w.state.fire == frames[-1]["fire"]).all()
+
+
 def test_layer_is_one_map_or_one_per_step(frames):
     assert R.run_data(frames, "x")["layers"] is None
     risk = np.linspace(0, 1, H * W).reshape(H, W)
@@ -72,7 +92,8 @@ def test_scene_ids_only_change_when_something_changed(frames):
 
 def test_without_photo_the_grid_itself_is_painted():
     d = R.ground(GRID, folder="no/such/folder")
-    assert not d["real"] and "no photo" in d["label"] and d["around"] is None
+    assert not d["real"] and "no photo" in d["label"]
+    assert d["around"]["invented"] and "hills outside the white line are invented" in d["label"]
     z = unpack(d["heights"], "<u2").reshape(d["n"], d["n"]) / 10
     at = ((np.arange(H) + .5) / H * (d["n"] - 1)).round().astype(int)
     mine = GRID.elevation - GRID.elevation.min()
@@ -89,7 +110,10 @@ def test_photo_and_heights_belong_to_the_simulated_box():
         pytest.skip("the real grid is not built")
     d = R.ground(g, ROOT / "data/raw/open")
     assert d["real"] and info["date"] in d["label"] and d["around"]
-    assert not R.ground(GRID, ROOT / "data/raw/open")["real"]             # never a real photo on invented terrain
+    assert "invented" not in d["around"] and "invented" not in d["label"]
+    assert R.flat_ground(g, ROOT / "data/raw/open")[1] == d["label"]
+    for f in (R.ground(GRID, ROOT / "data/raw/open")["label"], R.flat_ground(GRID, ROOT / "data/raw/open")[1]):
+        assert "no photo" in f                                            # never a real photo on another map
     water = unpack(d["water"]).reshape(320, 320).reshape(H, 5, W, 5).mean((1, 3)) / 255
     assert water[g.water].mean() > .5 and water[~g.water].mean() < .05    # the drawn lake is the grid's lake
 
@@ -118,7 +142,8 @@ def test_live_incident_keeps_its_identity_through_a_disruption():
 
 
 def test_scene_loads_nothing_from_the_internet():
-    js = (R.HERE / "scene.js").read_text(encoding="utf-8")
+    js = "\n".join((R.HERE / f).read_text(encoding="utf-8") for f in R.SCENE_FILES)
+    assert all((R.HERE / f).exists() for f in ("textures.js", "shaders.js", "scene.js")) and len(R.SCENE_FILES) == 3
     assert not re.findall(r"https?://|\bfetch\(|XMLHttpRequest|\bimport\s*\(|^import ", js, re.M)
     assert "export default function" in js and R.scene_js().index("REVISION") < R.scene_js().index("class FireScene")
     assert "MIT" in (R.HERE / "three.LICENSE.txt").read_text(encoding="utf-8")

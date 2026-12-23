@@ -211,6 +211,7 @@ class World:
         actions = []
         for u in self.units:
             actions += u.act(self)
+        self.acts = {a["unit"]: (a["type"], int(a["r"]), int(a["c"])) for a in actions}      # who treats which cell now (drawn)
         self.engine.step(self.state, w, actions)
         for u in self.units:
             u.retreat_if_needed(self)

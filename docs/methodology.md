@@ -137,7 +137,7 @@ than "original + new forecast" (77 vs 113), so triage and pull-backs trade a lit
 with losing seeds in long_burn (5) and upslope (4); on box A: Burned less than the baseline in all 40 runs: 17–57% less on average, depending on the scenario (single runs 4–75%).
 The 40 runs are the four scenarios where the fire lasts; the two where it is contained in 20–40 min are ties.
 
-## Graphics (`realistic.py`, `render.py`, `render3d.py`)
+## Graphics (`realistic.py`, `paint.py`, `render.py`, `render3d.py`)
 **Realistic view.** The simulation's frames are drawn on a Sentinel-2 photo (22 January 2026, 10 m) laid over the 30 m
 DEM, heights × 1.6. Python sends one byte per cell per step (the state, or the intensity bin while burning), the unit
 positions, the wind and the burned area; the browser only draws them. Flames stand on burning cells only and are
@@ -145,11 +145,16 @@ taller where the cell is more intense; smoke rises from burning cells and drifts
 and speed; burnt cells turn black, suppressed cells blue-green, firebreaks bare earth. Cell edges are softened by less
 than one cell so the ground looks natural. Between two 10-minute steps the picture blends; nothing is computed in
 between. Smoke has no effect on the simulation. Flames, smoke, trees and vehicles are illustrative and not to scale,
-and the view says so. If the photo does not belong to the simulated grid (e.g. the synthetic test terrain), the land-cover map
-is painted on the terrain instead.
+and the view says so. A map without a photo (the organisers', the synthetic one) gets ground painted from its land
+cover, fuel density and moisture; the hills around it are its own hills mirrored outward, labelled as invented. Water and
+digging are drawn only in steps where the simulation treated a cell with that unit.
 
-**2D and plain 3D views.**
-One palette drives the 2D maps, the 3D view, the legend and the video. Burning cells are coloured by intensity (4
+**Realistic 2D map.** The same photo or painted ground from above, 12 pixels per cell, with the simulated states painted
+on it. Cell edges wobble by less than 0.4 cell so they look natural; the middle of every cell always shows its own state.
+"Exact cells" shows the plain squares.
+
+**Exact 2D cells and plain 3D view.**
+One palette drives the exact 2D maps, the 3D view, the legend and the video. Burning cells are coloured by intensity (4
 bins of the water still needed, dark orange → yellow); burned is near-black, suppressed turquoise (never water
 blue), firebreaks light grey. Overlays (risk, predicted arrival, radio dead zones, newly at risk) use a purple ramp
 so they never look like fire. The 3D view is a mesh with one colour per cell (no blending between neighbours),

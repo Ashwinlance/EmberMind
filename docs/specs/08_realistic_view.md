@@ -1,4 +1,4 @@
-# Spec 8: Realistic 3D view. BUILT 22 Dec 2026
+# Spec 8: Realistic 3D view. BUILT 22 Dec 2026, upgraded 23 Dec (spec 9)
 
 Asked for by Lance ("realistic graphics"), approved as "Full realistic 3D". Results do not change: only the drawing.
 
@@ -18,4 +18,4 @@ Asked for by Lance ("realistic graphics"), approved as "Full realistic 3D". Resu
 **Rules in the code (tested in `tests/test_realistic.py`):** flames exactly on the burning cells; same burned area, wind
 and unit positions as the simulation; a real photo is never put on invented terrain; no web addresses in the scene.
 
-**If it is slow or fails:** the view lowers its resolution by itself; without 3D graphics it says so; 3D and 2D are one click away.
+**If it is slow or fails:** the Quality button (Auto lowers the sharpness by itself and raises it again); without 3D graphics it says so; 3D and 2D are one click away.

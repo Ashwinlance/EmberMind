@@ -21,7 +21,7 @@ below is still the second map, Nilgiris open data; its reports moved to `reports
 that is about to be put out). Now and then the baseline loses the fire completely (over 1,200 ha in one of 4 seeds in two
 scenarios). First look only, 4 seeds. The scenarios need a realistic delay before the units leave.
 
-## Nilgiris map: built and tested (85 tests passing in all)
+## Nilgiris map: built and tested (96 tests passing in all)
 | Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |
@@ -38,7 +38,8 @@ scenarios). First look only, 4 seeds. The scenarios need a realistic delay befor
 | Multi-fire triage: fires = connected burnt areas; every dangerous fire gets its best-placed unit | `strategy.py` | test; ablation in wind_shift.md |
 | Weather-aware rule risk index (windward slopes × fire-danger factor) | `grid.py` | test |
 | **Graphics**: 3D terrain (per-cell colours, units, trails, fires A/B, wind cone), camera presets, in-browser Play, colour layers (risk, predicted arrival, radio dead zones, newly at risk), one palette for 2D/3D/legend/video, light/dark templates, KPI header, fire-front outline, Results bars | `render.py`, `render3d.py`, `app.py` | `tests/test_render.py` (13); animation < 3 MB |
-| **Realistic view** (default in Simulation, Command, Wind shift): Sentinel-2 photo of 22 Jan 2026 (10 m) on the 30 m DEM, sun and haze, lake from the 10 m land cover, animated flames, smoke drifting with the simulated wind, black burnt ground, blue-green suppressed ground, trees, vehicles, 1–3 runs side by side with own Play, time slider and cameras. Only drawn: fire, units, wind and numbers are the simulation's own frames. Flames, smoke, trees and vehicles are illustrative, not to scale | `realistic.py`, `scene3d/scene.js`, three.js 0.159 (MIT) | `tests/test_realistic.py` (9); ~600 kB per view; 33–71 frames/s with two maps on this laptop's Intel graphics |
+| **Realistic view** (default in Simulation, Command, Wind shift): Sentinel-2 photo of 22 Jan 2026 (10 m) on the 30 m DEM, sun and haze, lake from the 10 m land cover, animated flames, smoke drifting with the simulated wind, black burnt ground, blue-green suppressed ground, trees, vehicles, 1–3 runs side by side with own Play, time slider and cameras. Only drawn: fire, units, wind and numbers are the simulation's own frames. Flames, smoke, trees and vehicles are illustrative, not to scale | `realistic.py`, `scene3d/scene.js`, three.js 0.159 (MIT) | `tests/test_realistic.py` (11); ~600 kB per view |
+| **Graphics upgrade** (23 Dec, both maps): close-up ground, trees by land cover and fuel density, sky and shadows, sparks, water drawn only where a unit works, Quality button (Auto / High / Fast), realistic 2D map with an "Exact cells" switch. The organisers' ground is painted (no photo); the hills around it are invented and labelled | `paint.py`, `scene3d/textures.js`, `shaders.js`, `scene.js` | `specs/09_graphics_upgrade.md` (speed, tests); `tests/test_paint.py` (9) |
 | Backup video: 39 s MP4 of the long_burn run on box A in the Realistic view (fly-out from fire A, hours 0–12, disruption, original and adapted side by side, end card) | `scripts/make_video.py` | `reports/video/long_burn_wind_shift.mp4` + `poster.png`; `tests/test_video.py` |
 
 ## Not built

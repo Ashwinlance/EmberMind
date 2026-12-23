@@ -16,7 +16,7 @@ data the app and the tests run on a synthetic terrain.
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports/<map>/ (a few minutes; --quick ≈45 s)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 85 behaviour, constraint, data, comms, wind-shift, graphics and video tests
+python -m pytest -q        # 96 behaviour, constraint, data, comms, wind-shift, graphics and video tests
 python scripts/make_video.py    # backup demo video -> reports/video/ (≈3 min, needs kaleido + Chrome)
 python scripts/fetch_satellite.py   # once, needs internet: the photo for the Realistic view (already in data/)
 ```
@@ -60,7 +60,8 @@ ROC-AUC (0.870 vs 0.856), logistic regression wins on PR-AUC and Brier. Details 
 | `fireline/disrupt.py` | 12th-hour wind shift: disrupt the live run, adapt, original vs adapted under identical conditions |
 | `fireline/comms.py` | chain of command, radio dead zones, drone relay, SITREP, CAP exercise files |
 | `fireline/render.py` | shared palette, 2D map frames, legend, light/dark chart templates, KPI numbers |
-| `fireline/realistic.py`, `fireline/scene3d/` | Realistic view: satellite photo on the real terrain, flames, smoke, burnt ground, vehicles (three.js, stored in the project) |
+| `fireline/realistic.py`, `fireline/scene3d/` | Realistic view: satellite photo (or ground painted from the land cover) on the terrain, trees, flames, smoke, burnt ground, vehicles (three.js, stored in the project) |
+| `fireline/paint.py` | painted ground and the realistic 2D map; "Exact cells" shows the plain squares |
 | `fireline/render3d.py` | plain 3D terrain view, camera presets, in-browser Play (Plotly frames) |
 | `app.py` | G9/G10: interface with side-by-side runs, Realistic/3D/2D views, colour layers, scripted wind shift, decision reasons |
 | `scripts/make_video.py` | backup demo video (MP4 + poster) from the real-map long_burn run |

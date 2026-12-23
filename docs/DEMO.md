@@ -47,7 +47,8 @@ Every frame says SIMULATED and lists what is REAL and what is ASSUMED.
   Not validated against real fire perimeters.
 - **Is that real footage?** No. The ground is a real satellite photo (Sentinel-2, 22 January 2026) on real heights,
   drawn 1.6 times taller. Where it burns, the wind, the units and the numbers come from the simulation, on 100 m
-  cells. Flames, smoke, trees and vehicles are drawn on top and are not to scale. The 2D view shows the exact cells.
+  cells. Flames, smoke, trees and vehicles are drawn on top and are not to scale. The organisers' map has no photo: its ground is painted
+  from their land cover. In the 2D view, the switch "Exact cells" shows the squares the simulation computes.
 - **Why Hungarian?** Optimal one-to-one unit-task matching, milliseconds per re-plan.
 - **Why does the adaptation not win at hour 12?** It doesn't: it's a tie on burned area. Two large fires against
   2 engines and 1 crew, so no plan changes much (even vs the baseline only −3%). What the full adaptation buys

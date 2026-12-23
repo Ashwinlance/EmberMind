@@ -15,7 +15,8 @@ from fireline.grid import GridStack
 from fireline.pipeline import MAPS, built_maps, current_grid, grid_path, reports_dir, risk_map
 from fireline.sim import BURNED, BURNING, SUPPRESSED
 from fireline.comms import radio_coverage
-from fireline.realistic import ground, scene_data, show_scene
+from fireline.paint import PX, jpeg_url, paint_frame
+from fireline.realistic import flat_ground, ground, scene_data, show_scene
 from fireline.render import (PALETTE, UNIT_STYLE, arrival_layer, base_rgb, fire_labels, frame_rgb, kpis, layer_for,
                              legend_html, snapshot, template, trail_xy)
 from fireline.render3d import CAMERA_NAMES, animate_3d, terrain_figure, view_3d
@@ -53,6 +54,11 @@ def realistic_ground(g):
     return ground(g)               # heights + satellite photo (or painted ground), prepared once
 
 
+@st.cache_resource(hash_funcs=BY_MAP)
+def painted_map(g):
+    return flat_ground(g)          # (ground picture of the realistic 2D map, its label)
+
+
 map_name = st.sidebar.selectbox("Map", built_maps(), format_func=MAPS.get, key="map",
                                 help="Run `python run_all.py` to build the maps whose data is on this computer.")
 REPORTS = reports_dir(map_name)                 # each map has its own reports
@@ -71,11 +77,17 @@ def show(container, fig, **kw):
 
 def view_controls(key, play=True):
     """View switch -> (view, camera, height exaggeration, play in the browser). The last three are for "3D" only:
-    "Realistic" has its own Play, time slider and cameras inside the picture."""
+    "Realistic" has its own Play, time slider and cameras inside the picture. "2D" is the realistic flat map,
+    "2D cells" the plain one with exact squares."""
     v = st.columns([1.5, 1.1, 1.7, 1.1])
     view = v[0].radio("View", ["Realistic", "3D", "2D"], horizontal=True, key=f"{key}_view",
                       help="Same simulation in every view. Realistic: the terrain with a satellite photo, or painted "
-                           "from the land cover where there is no photo. 3D and 2D: plain colours, exact cells.")
+                           "from the land cover where there is no photo. 2D: the same ground from above, with a switch "
+                           "to plain colours and exact cells. 3D: plain colours, exact cells.")
+    if view == "2D" and v[2].toggle("Exact cells", key=f"{key}_exact",
+                                    help="Show the plain 100 m squares the simulation computes, without photo, "
+                                         "smoke or rough edges"):
+        view = "2D cells"
     if view != "3D":
         return view, "oblique", 2.5, False
     cam = v[1].selectbox("Camera", CAMERA_NAMES, key=f"{key}_cam")
@@ -114,8 +126,11 @@ def line_fig(df, x_label, y_label, title=None, height=300):
     return fig
 
 
-def legend(container=st, overlay=None, view="2D"):
+def legend(container, overlay, view):
     container.markdown(legend_html(overlay, view, supplied=bool(grid.units)), unsafe_allow_html=True)
+    if view == "2D":
+        container.caption(f"SIMULATED fire on 100 m cells · {painted_map(grid)[1]} · smoke and rough edges are illustrative, "
+                          "\"Exact cells\" shows the squares")
 
 
 def kpi_header(fr, ref=None, ref_name=""):
@@ -184,11 +199,15 @@ def simulate_fog(grid, scn_json, mode, seed, steps):
     return w.frames, pd.DataFrame(w.history), w.burned_ha()
 
 
-def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=None):
-    img = frame_rgb(BASE, fr["fire"], layer_for(layer, fr), heat=fr.get("heat"))
-    fig = px.imshow(img)
+def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=None, natural=False):
+    """The map from above. `natural`: the realistic picture (12 pixels per cell) instead of one plain square per cell."""
+    if natural:
+        fig = go.Figure(go.Image(source=jpeg_url(paint_frame(painted_map(grid)[0], fr, layer_for(layer, fr))), hoverinfo="skip",
+                                 x0=(1 / PX - 1) / 2, y0=(1 / PX - 1) / 2, dx=1 / PX, dy=1 / PX))       # cell (0, 0) stays at x = y = 0
+    else:
+        fig = px.imshow(frame_rgb(BASE, fr["fire"], layer_for(layer, fr), heat=fr.get("heat")))
     burnt = np.isin(fr["fire"], (BURNING, BURNED, SUPPRESSED)).astype(float)
-    if burnt.any():                                # fire-front outline: the edge of the burnt area
+    if burnt.any() and not natural:                # fire-front outline: the edge of the burnt area
         fig.add_trace(go.Contour(z=burnt, contours=dict(start=0.5, end=0.5, size=1, coloring="none"),
                                  line=dict(color=PALETTE["front"], width=2, smoothing=0), showscale=False, hoverinfo="skip",
                                  name="fire front"))
@@ -209,7 +228,7 @@ def map_fig(fr, layer=None, title="", show_units=True, extra_pts=None, labels=No
             if us:
                 fig.add_trace(go.Scatter(x=[u["pos"][1] for u in us], y=[u["pos"][0] for u in us],
                                          mode="markers+text", text=[u["id"] for u in us], textposition="top center",
-                                         textfont=dict(color="white", size=10),
+                                         textfont=dict(color="white", size=11, shadow="auto"),
                                          marker=dict(symbol=UNIT_STYLE[kind][0], size=11, color=UNIT_STYLE[kind][1],
                                                      line=dict(color="black", width=1)),
                                          name=kind, hovertext=[f"{u['id']} {u['task']} load {u['load']}/{u['cap']} "
@@ -267,9 +286,9 @@ with TAB_SIM:
                 c1, c2 = st.columns(2)
                 for col, fr_, ttl, kk in ((c1, b, TTL["baseline"], "b"), (c2, o, TTL["optimised"], "o")):
                     show(col, view_3d(terrain_3d(grid), grid, fr_, lay, title=f"{ttl.split(' (')[0]} · t={fr_['step'] * 10} min",
-                                      exaggeration=exag, cam=cam) if view == "3D" else map_fig(fr_, lay, ttl),
+                                      exaggeration=exag, cam=cam) if view == "3D" else map_fig(fr_, lay, ttl, natural=view == "2D"),
                          key=f"{kk}3d{cam}" if view == "3D" and not play else f"{kk}{i}{time.time()}")
-            legend(overlay=lay_txt, view=view)
+            legend(st, lay_txt, view)
             c1, c2 = st.columns(2)
             c2.markdown("**Latest decisions (why each unit was assigned):**")
             for s_, txt in o["decisions"][-5:]:
@@ -346,7 +365,7 @@ with TAB_CMD:
     else:
         show(c1, map_fig(fr, lay, "INCIDENT",
                          extra_pts=[("new fire", [ign], "star", PALETTE["new_fire"])] if ign else None,
-                         labels=fire_labels(fr, ign) if ign else None), key=f"cmd{cw.state.step}{len(evs)}")
+                         labels=fire_labels(fr, ign) if ign else None, natural=view == "2D"), key=f"cmd{cw.state.step}{len(evs)}")
     legend(c1, lay_txt, view)
     if evs:
         e = evs[-1]
@@ -473,9 +492,10 @@ with TAB_WS:
                               title=f"{titles[k]} · +{j * 10} min · wind {wx['wind_speed']:.0f} m/s from "
                                     f"{wx['wind_from']:.0f}°"), key=f"ws3d{k}{cam}")
         else:
-            show(col, map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr, ev["ignition"])),
+            show(col, map_fig(fr, lay, titles[k], extra_pts=star, labels=fire_labels(fr, ev["ignition"]),
+                              natural=view == "2D"),
                  key=f"ws{k}{j}{at}")
-    legend(overlay=lay_txt, view=view)
+    legend(st, lay_txt, view)
     for col, k in zip(st.columns(len(names)), names):
         fr = frs[k]
         col.metric("Additional burned since the disruption (ha)", fr["burned"] - res["burned0"])
