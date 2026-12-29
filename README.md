@@ -2,6 +2,11 @@
 
 **Mission 01: The Fireline, Ooty Hacks**
 
+[![Two planners fight the same simulated fire: on the left units go to the nearest fire, on the right EmberMind contains it](docs/demo/demo.gif)](docs/demo/demo.mp4)
+
+**[Watch the demo video](docs/demo/demo.mp4)** (71 seconds, captions, no sound). SIMULATED fire on the Nilgiris map: 148 ha burned against 371 for the
+nearest-fire baseline in this run, 160 against 373 on average over 10. It is the best of six scenarios; two are ties. Map data credits: [DATA_LICENCES.md](DATA_LICENCES.md).
+
 **Working with Claude Code?** Start with `CLAUDE.md`, then `docs/STATUS.md` and `docs/ROADMAP.md`.
 Brief: `docs/BRIEF.md` · Datasets: `docs/DATASETS.md` · Demo: `docs/DEMO.md` · Submission: `docs/SUBMISSION.md`, `docs/EmberMind_slides.pptx` · Specs: `docs/specs/`.
 
