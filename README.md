@@ -21,7 +21,7 @@ the data the app and the tests run on a synthetic terrain. Neither contains the 
 pip install -r requirements.txt
 python run_all.py          # data -> cleaning -> model -> experiments -> reports/<map>/ (≈2 min; --quick ≈1 min)
 python -m streamlit run app.py   # interface (works with Wi-Fi off)
-python -m pytest -q        # 130 behaviour, constraint, data, comms, blackout, wind-shift, graphics and video tests
+python -m pytest -q        # 131 behaviour, constraint, data, comms, blackout, wind-shift, graphics and video tests
 python scripts/make_video.py    # demo video of the default map -> reports/video/ (≈3 min, needs Chrome; --map nilgiris for the other)
 python scripts/fetch_satellite.py   # once, needs internet: the photo for the Realistic view (already in data/)
 ```

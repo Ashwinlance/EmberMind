@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import plotly.graph_objects as go
+import plotly.io as pio
 
 from fireline.disrupt import Disruption, apply
 from fireline.grid import synthetic_nilgiris
@@ -163,3 +164,10 @@ def test_radio_layer_is_the_same_coverage_the_comms_model_uses():
     w = World(G, "steady", "optimised", seed=0)
     cov = radio_coverage(G)
     assert np.array_equal(cov, Comms(w).coverage) and 0 < cov.mean() < 1   # some dead zones, not all
+
+
+def test_charts_leave_room_for_the_axis_numbers():
+    for name in ("fireline_light", "fireline_dark"):
+        lay = pio.templates[name].layout
+        for ax in (lay.xaxis, lay.yaxis):
+            assert ax.automargin and ax.title.standoff          # else margins of 0 cut the axis numbers off

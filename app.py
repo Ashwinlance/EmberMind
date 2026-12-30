@@ -121,7 +121,9 @@ def line_fig(df, x_label, y_label, title=None, height=300):
     """Plotly line chart in our template; strategy columns get their PALETTE colours."""
     fig = px.line(df, color_discrete_map=PALETTE["strategy"], title=title)
     fig.update_layout(height=height, xaxis_title=x_label, yaxis_title=y_label, legend_title_text="",
-                      margin=dict(l=0, r=0, t=40 if title else 10, b=0))
+                      margin=dict(l=0, r=0, t=64 if title else 10, b=0))
+    if title:                      # title on the first line, legend on the second
+        fig.update_layout(title=dict(y=0.98, yanchor="top"))
     return fig
 
 

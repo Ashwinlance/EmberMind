@@ -52,8 +52,8 @@ for _name, _fg, _grid in (("fireline_light", "#262730", "#e6e6e6"), ("fireline_d
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=_fg, size=13),
         title=dict(font=dict(size=14), x=0.01, xanchor="left"),
         colorway=[PALETTE["strategy"][k] for k in ("baseline", "optimised", "original", "robust")],
-        xaxis=dict(gridcolor=_grid, zerolinecolor=_grid, linecolor=_grid),
-        yaxis=dict(gridcolor=_grid, zerolinecolor=_grid, linecolor=_grid),
+        xaxis=dict(gridcolor=_grid, zerolinecolor=_grid, linecolor=_grid, automargin=True, title=dict(standoff=8)),   # room for the
+        yaxis=dict(gridcolor=_grid, zerolinecolor=_grid, linecolor=_grid, automargin=True, title=dict(standoff=8)),   # axis numbers
         legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title=None),
         hoverlabel=dict(font=dict(size=12))))
 

@@ -39,7 +39,7 @@ Scored on CAL01 only, one fire, mean of 5 seeds (`reports/organisers/blackout.md
   a yes/no map the simple growing ring is slightly better (0.22 and 0.41).
 - BLIND01 and BLIND02: predictions exported in a provisional format, **no accuracy known or claimed**.
 
-## Nilgiris map: built and tested (130 tests passing in all)
+## Nilgiris map: built and tested (131 tests passing in all)
 | Feature | Files | Evidence (box A) |
 |---|---|---|
 | Physics fire engine (ROS: fuel × density × Rothermel moisture × wind × slope, time-correct progress, sub-steps) | `sim.py` | 9 behaviour tests; 24 h run < 0.1 s |
